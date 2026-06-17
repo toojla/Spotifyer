@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+nupkg/
+
+# Local databases (POC data)
+*.db
+*.db-wal
+*.db-shm
+
+# Secrets / tokens (never committed; also stored in %APPDATA%\Spotifyer)
+token.json
+*.user
+
+# Real Spotify GDPR exports (personal data) — keep only the synthetic sample
+samples/Streaming_History_Audio_*.json
+!samples/Streaming_History_Audio_sample.json
+
+# IDE
+.vs/
+.idea/

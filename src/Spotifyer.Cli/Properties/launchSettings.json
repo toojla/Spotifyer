@@ -1,0 +1,45 @@
+{
+  "//": "CLI profiles target the local Functions host (http://localhost:7071 by default). Start it first via 'func start' or Aspire. workingDirectory is the repo root so 'samples/...' resolves.",
+  "profiles": {
+    "status": {
+      "commandName": "Project",
+      "commandLineArgs": "status",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "import sample": {
+      "commandName": "Project",
+      "commandLineArgs": "import samples/Streaming_History_Audio_sample.json",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "import sample (dry-run)": {
+      "commandName": "Project",
+      "commandLineArgs": "import samples/Streaming_History_Audio_sample.json --dry-run",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "new-artists 2024": {
+      "commandName": "Project",
+      "commandLineArgs": "new-artists --year 2024",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "new-artists 2025": {
+      "commandName": "Project",
+      "commandLineArgs": "new-artists --year 2025",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "top 2025 (minutes)": {
+      "commandName": "Project",
+      "commandLineArgs": "top --year 2025 --by minutes --limit 5",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "login": {
+      "commandName": "Project",
+      "commandLineArgs": "login --client-id <YOUR_CLIENT_ID>",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    },
+    "sync": {
+      "commandName": "Project",
+      "commandLineArgs": "sync",
+      "workingDirectory": "C:\\Github\\Privat\\Spotifyer"
+    }
+  }
+}

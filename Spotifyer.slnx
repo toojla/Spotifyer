@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Spotifyer.AppHost/Spotifyer.AppHost.csproj" />
+    <Project Path="src/Spotifyer.Cli/Spotifyer.Cli.csproj" />
+    <Project Path="src/Spotifyer.Core/Spotifyer.Core.csproj" />
+    <Project Path="src/Spotifyer.Functions/Spotifyer.Functions.csproj" />
+    <Project Path="src/Spotifyer.ServiceDefaults/Spotifyer.ServiceDefaults.csproj" />
+    <Project Path="src/Spotifyer.Storage/Spotifyer.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Spotifyer.Tests/Spotifyer.Tests.csproj" />
+  </Folder>
+</Solution>

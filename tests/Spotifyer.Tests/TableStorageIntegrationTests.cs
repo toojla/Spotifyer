@@ -1,0 +1,145 @@
+using Azure.Data.Tables;
+using Spotifyer.Core.Domain;
+using Spotifyer.Core.Ingest;
+using Spotifyer.Storage;
+
+namespace Spotifyer.Tests;
+
+/// <summary>
+/// Exercises the real Azure.Data.Tables stores against Azurite (UseDevelopmentStorage=true).
+/// Skips if Azurite is not reachable, so CI without Docker stays green.
+/// </summary>
+public class TableStorageIntegrationTests
+{
+    private const string ConnectionString = "UseDevelopmentStorage=true";
+
+    private static async Task<TableServiceClient?> ConnectAsync()
+    {
+        try
+        {
+            var svc = new TableServiceClient(ConnectionString);
+            await foreach (var _ in svc.QueryAsync(maxPerPage: 1))
+                break;
+            return svc;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static Play Gdpr(string artist, string track, string uri, string isoTs, long ms) => new()
+    {
+        PlayedAtUtc = Keys.TruncateToSecondUtc(DateTimeOffset.Parse(isoTs)),
+        SpotifyArtistId = null,
+        ArtistName = artist,
+        TrackName = track,
+        TrackUri = uri,
+        MsPlayed = ms,
+        Source = PlaySource.Gdpr,
+    };
+
+    private static Play Api(string artist, string id, string track, string uri, string isoTs, long ms) => new()
+    {
+        PlayedAtUtc = Keys.TruncateToSecondUtc(DateTimeOffset.Parse(isoTs)),
+        SpotifyArtistId = id,
+        ArtistName = artist,
+        TrackName = track,
+        TrackUri = uri,
+        MsPlayed = ms,
+        Source = PlaySource.Api,
+    };
+
+    [Fact]
+    public async Task FullScenario_AgainstAzurite()
+    {
+        var svc = await ConnectAsync();
+        if (svc is null)
+        {
+            Console.WriteLine("SKIP: Azurite not reachable (UseDevelopmentStorage=true).");
+            return;
+        }
+
+        // Clean slate.
+        foreach (var name in TableNames.All)
+        {
+            try { await svc.DeleteTableAsync(name); } catch { /* not present */ }
+        }
+        // DeleteTable is async server-side; recreate with a small retry to avoid 409 "being deleted".
+        await RetryEnsureTablesAsync(svc);
+
+        var artists = new TableArtistStore(svc);
+        var plays = new TablePlayStore(svc);
+        var stats = new TableStatsStore(svc);
+        var ingestor = new PlayIngestor(artists, plays, stats);
+
+        var batch = new[]
+        {
+            Gdpr("Daft Punk", "One More Time", "spotify:track:omt", "2024-02-10T08:00:00Z", 320000),
+            Gdpr("Daft Punk", "Aerodynamic", "spotify:track:aero", "2024-02-10T08:05:30Z", 210000),
+            Gdpr("Tame Impala", "Let It Happen", "spotify:track:lih", "2024-05-21T20:15:10Z", 467000),
+            Gdpr("Tame Impala", "Let It Happen", "spotify:track:lih", "2024-05-21T20:15:10Z", 467000), // dup
+            Gdpr("Boards of Canada", "Roygbiv", "spotify:track:roy", "2024-11-01T12:00:00Z", 150000),
+            Gdpr("Tame Impala", "The Less I Know the Better", "spotify:track:tlik", "2025-01-15T09:30:00Z", 216000),
+            Gdpr("Khruangbin", "Maria Tambien", "spotify:track:maria", "2025-03-03T18:45:00Z", 250000),
+            Gdpr("Khruangbin", "August 10", "spotify:track:aug", "2025-03-03T18:49:30Z", 200000),
+            Gdpr("Khruangbin", "White Gloves", "spotify:track:wg", "2025-03-04T10:00:00Z", 230000),
+            Gdpr("Fred again..", "Delilah", "spotify:track:del", "2025-07-04T22:10:00Z", 230000),
+        };
+
+        var r1 = await ingestor.IngestBatchAsync(batch, default);
+        Assert.Equal(9, r1.Inserted);
+        Assert.Equal(1, r1.Deduped);
+
+        // API play for an existing name-only artist -> reconciles (backfills Spotify id), distinct track.
+        await ingestor.IngestBatchAsync(new[]
+        {
+            Api("Tame Impala", "5INjqkS1o8h1imAzPqGZBb", "Elephant", "spotify:track:ele", "2025-06-01T12:00:00Z", 200000),
+        }, default);
+
+        var st = await stats.GetAsync(default);
+        Assert.Equal(10, st.PlayCount);
+        Assert.Equal(5, st.ArtistCount);
+
+        var na2024 = await artists.FirstSeenBetweenAsync("2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z", null, default);
+        Assert.Equal(3, na2024.Count);   // Daft Punk, Tame Impala, Boards of Canada
+
+        var na2025 = await artists.FirstSeenBetweenAsync("2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z", null, default);
+        Assert.Equal(2, na2025.Count);   // Khruangbin, Fred again.. (Tame Impala first seen 2024)
+
+        var top2024 = await plays.TopArtistsAsync(2024, byMinutes: false, 10, default);
+        Assert.Equal("Daft Punk", top2024[0].Name);
+        Assert.Equal(2, top2024[0].PlayCount);
+
+        var top2025 = await plays.TopArtistsAsync(2025, byMinutes: false, 10, default);
+        Assert.Equal("Khruangbin", top2025[0].Name);
+        Assert.Equal(3, top2025[0].PlayCount);
+
+        var all = await artists.FirstSeenBetweenAsync("0001-01-01T00:00:00Z", null, null, default);
+        var tame = Assert.Single(all, a => a.Name == "Tame Impala");
+        Assert.Equal("5INjqkS1o8h1imAzPqGZBb", tame.SpotifyId);   // reconciled
+        Assert.Equal("2024-05-21T20:15:10Z", tame.FirstSeenUtc);  // first-seen stays in 2024
+
+        // Idempotency: re-ingesting the whole batch inserts nothing.
+        var r2 = await ingestor.IngestBatchAsync(batch, default);
+        Assert.Equal(0, r2.Inserted);
+        Assert.Equal(10, r2.Deduped);
+        Assert.Equal(10, (await stats.GetAsync(default)).PlayCount);
+    }
+
+    private static async Task RetryEnsureTablesAsync(TableServiceClient svc)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await StorageRegistration.EnsureTablesAsync(svc);
+                return;
+            }
+            catch when (attempt < 10)
+            {
+                await Task.Delay(500);
+            }
+        }
+    }
+}

@@ -1,0 +1,65 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Spotifyer is a small distributed .NET app that tracks Spotify listening and answers questions about artists ("new artists this year", "top artists by plays/minutes"). A thin CLI talks HTTP to an Azure Functions app, which is the only writer to Azure Table Storage (Azurite locally). See `README.md` for the user-facing run/usage docs — this file covers the parts you only learn by reading multiple files together.
+
+## Commands
+
+```powershell
+dotnet build                              # build the whole solution (Spotifyer.slnx)
+dotnet test                               # all tests
+dotnet test --filter "FullyQualifiedName~FullScenario_AgainstAzurite"   # a single test
+dotnet run --project src/Spotifyer.AppHost          # Aspire: starts Azurite + Functions + dashboard
+func start --script-root src/Spotifyer.Functions    # Functions host alone (needs Azurite on :10002 for Tables)
+dotnet run --project src/Spotifyer.Cli -- <command> # CLI (status | sync | import | new-artists | top | login)
+```
+
+- **Solution is `Spotifyer.slnx`** (new XML solution format), not a `.sln`.
+- **Central Package Management**: every version lives in `Directory.Packages.props`; individual `.csproj` files use versionless `<PackageReference>`. Add or bump a dependency there, not in the csproj.
+- All projects target **net10.0**.
+- The integration test (`TableStorageIntegrationTests`) talks to **real Azurite** and **auto-skips** if it can't connect to `UseDevelopmentStorage=true`. Start Azurite (Docker, see README) to actually run it. Unit tests use in-memory store fakes (`InMemoryStores.cs`) and need nothing.
+
+## Architecture
+
+Dependency direction: `Cli → Core`, `Functions → {Core, Storage, ServiceDefaults}`, `Storage → Core`. **Core depends on nothing in the solution** and is storage-agnostic.
+
+- **`Spotifyer.Core`** — domain models, store *interfaces* (`Abstractions/Stores.cs`), the dedup/normalization logic (`Domain/Keys.cs`), the Spotify gateway + sync algorithm, the GDPR parser, and the shared write path (`Ingest/PlayIngestor.cs`). HTTP contract DTOs live here too (`Contracts/ApiContracts.cs`) so CLI and Functions can't drift.
+- **`Spotifyer.Storage`** — Azure Table Storage implementations of the Core interfaces. `StorageRegistration.AddSpotifyerStorage()` wires them up; `EnsureTablesAsync` creates tables at startup.
+- **`Spotifyer.Functions`** — .NET 10 isolated worker. Timer-triggered sync + HTTP endpoints. Composes Core + Storage; this is the process that owns all writes.
+- **`Spotifyer.Cli`** — `System.CommandLine` thin client. References Core only (for the GDPR parser, the PKCE login flow, and the contract DTOs). **It never touches storage** — every read/write goes over HTTP. `Program.cs` is just the composition root; the whole command tree + handlers live in `CommandFactory.CreateRootCommand()`. The Function base URL resolves as `--api-url` flag > `$SPOTIFYER_API_URL` > saved config (`CliConfig`, at `%APPDATA%\Spotifyer\config.json`) > `http://localhost:7071`. Packaged as a .NET global tool (`PackAsTool`, command `spotifyer`); `dotnet pack -c Release` then `dotnet tool install --global --add-source src/Spotifyer.Cli/nupkg Spotifyer.Cli`.
+- **`Spotifyer.AppHost` / `Spotifyer.ServiceDefaults`** — .NET Aspire orchestration and telemetry/health defaults.
+
+### Invariants to preserve
+
+These are load-bearing design decisions; breaking them silently corrupts data or counters:
+
+1. **Single writer.** All mutations flow through the Function. The CLI is read/forward-only. This is what makes `TableStatsStore`'s read-modify-write aggregate counters race-free — do not add a second writer (e.g. CLI writing storage directly) without rethinking the stats path.
+
+2. **Dedup key is centralized and must be identical across both write paths.** `Keys.NaturalKey` (= `sha1(played-at-second | track-uri-or-name | normalized-artist)`) and `Keys.NameKey` (trim/lowercase/collapse-whitespace) are the *only* place keys are computed. The GDPR importer and the API sync both go through `PlayIngestor`, which calls these. If you change normalization or the key recipe, existing rows will stop deduping against new ones.
+
+3. **`PlayIngestor.IngestBatchAsync` is the one write path.** Per play: upsert artist (reconcile) → try-insert play (dedup) → update stats. Both `POST /api/import` (GDPR) and the API sync funnel through it. Add new ingestion sources here, not by writing stores directly.
+
+4. **Two sources, one store, reconciled by artist name.** GDPR import creates artists with `SpotifyId = null`; a later API play for the same normalized name *backfills* the Spotify ID and keeps the earliest `FirstSeenUtc`. See `TableArtistStore.UpsertAsync`. `ms_played` is real for GDPR but a *duration proxy* for API plays — hence the "minutes approximate" warning when API plays are present.
+
+5. **Everything is UTC.** Plays are partitioned by UTC year (`PlayEntity.PartitionKey` = `"2025"`), year queries use UTC boundaries (`TimeWindow`), and timestamps are ISO8601 truncated to whole seconds. The Function runs in UTC.
+
+### Storage model (Azure Tables)
+
+Table names in `Storage/TableNames`: `plays`, `artists`, `syncstate`, `tokens`, `meta`.
+- `plays`: PartitionKey = UTC year, RowKey = natural key. **Inserts dedup via a caught 409** (`AddEntityAsync` → `RequestFailedException.Status == 409` ⇒ "already present").
+- `artists`: single `"artist"` partition, RowKey = name key.
+- `meta/stats`: one entity holding O(1) aggregate counters (`status` reads this instead of scanning).
+- `top` has **no server-side aggregation** — it scans one year-partition and groups in memory (fine at personal scale).
+
+### Auth flow
+
+OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Recently-played retains only ~50 plays, so the twice-weekly `SyncTimer` (`0 0 6 * * 1,4` = Mon & Thu 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
+
+## Conventions
+
+- **Keep entry-point / startup files thin.** A `Program.cs` (CLI, Functions, AppHost) should contain only composition-root wiring — build the host/command tree and run it, nothing more. Push command definitions, handlers, and any real logic into services, builders, or extension methods. Existing examples to follow: the CLI's `CommandFactory.CreateRootCommand()`, Storage's `AddSpotifyerStorage()` / `EnsureTablesAsync()` extension methods, and Aspire's `AddServiceDefaults()`. Adding non-wiring logic directly to a `Program.cs` is a smell — extract it.
+- **Prefer primary constructors.** Use C# primary constructors for classes/structs whenever possible — especially DI services that just capture dependencies into fields (e.g. `public sealed class PlayIngestor(IArtistStore artists, IPlayStore plays, IStatsStore stats)` instead of an explicit constructor + field assignments). Fall back to a classic constructor only when the body needs validation, transformation, or other logic the primary-constructor form can't express.
+- **Format C# files before saving.** Run the formatter so saved files match the repo style (`dotnet format <project-or-solution>`, or the IDE's format-document). Don't leave inconsistent indentation, trailing whitespace, or stray blank lines in committed code.
