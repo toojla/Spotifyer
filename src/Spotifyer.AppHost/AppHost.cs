@@ -19,6 +19,7 @@ builder.AddAzureFunctionsProject<Projects.Spotifyer_Functions>("functions")
     .WithHostStorage(storage)
     .WithReference(tables)
     .WaitFor(storage)
-    .WithExternalHttpEndpoints();
+    .WithExternalHttpEndpoints()
+    .WithFunctionHttpCommands();
 
 builder.Build().Run();
