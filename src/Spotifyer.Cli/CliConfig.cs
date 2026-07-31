@@ -4,12 +4,15 @@ namespace Spotifyer.Cli;
 
 /// <summary>
 /// Persistent CLI settings stored at %APPDATA%\Spotifyer\config.json (the platform equivalent
-/// elsewhere). Currently just the saved API base URL; resolution order is documented on the
-/// --api-url option in Program.cs.
+/// elsewhere). Holds the saved API base URL and, optionally, the Function API key (plain text —
+/// the file is user-profile-scoped, same trust level as an env var). Resolution orders are
+/// documented on the --api-url option and 'config set-key' command in CommandFactory.
 /// </summary>
 public sealed class CliConfig
 {
     public string? ApiUrl { get; set; }
+
+    public string? ApiKey { get; set; }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

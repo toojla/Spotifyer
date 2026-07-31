@@ -43,13 +43,22 @@ public static class CommandFactory
     }
 
     private static ApiClient Api(ParseResult pr) =>
-        new(pr.GetValue(ApiUrlOption)!, Environment.GetEnvironmentVariable("SPOTIFYER_API_KEY"));
+        new(pr.GetValue(ApiUrlOption)!, ResolveApiKey());
 
     // Effective API URL when --api-url is not passed explicitly: env var > saved config > default.
     private static string ResolveApiUrl() =>
         Environment.GetEnvironmentVariable("SPOTIFYER_API_URL")
         ?? CliConfig.Load().ApiUrl
         ?? "http://localhost:7071";
+
+    // Effective Function API key (x-functions-key header): env var > saved config > none.
+    private static string? ResolveApiKey() =>
+        Environment.GetEnvironmentVariable("SPOTIFYER_API_KEY")
+        ?? CliConfig.Load().ApiKey;
+
+    // Never print the full key: enough to recognize it, useless to copy.
+    private static string Mask(string key) =>
+        key.Length <= 8 ? "********" : $"{key[..4]}...{key[^4..]}";
 
     // Sets a handler that turns a failure to reach the Function into a concise, actionable message
     // (instead of an unhandled exception + stack trace). Use for every command that calls the API.
@@ -274,7 +283,7 @@ public static class CommandFactory
 
     private static Command BuildConfigCommand()
     {
-        var command = new Command("config", "Show the resolved API URL and where it comes from.");
+        var command = new Command("config", "Show the resolved API URL and API key and where they come from.");
         command.SetAction(pr =>
         {
             var saved = CliConfig.Load();
@@ -287,10 +296,20 @@ public static class CommandFactory
             if (envUrl is not null)
                 Console.WriteLine($"Env override:  {envUrl}  (SPOTIFYER_API_URL)");
             Console.WriteLine($"Effective:     {ResolveApiUrl()}  (from {source})");
+
+            var envKey = Environment.GetEnvironmentVariable("SPOTIFYER_API_KEY");
+            var keySource = envKey is not null ? "SPOTIFYER_API_KEY env var"
+                          : saved.ApiKey is not null ? "saved config"
+                          : null;
+            Console.WriteLine(keySource is null
+                ? "API key:       (none - requests are sent without x-functions-key)"
+                : $"API key:       {Mask(ResolveApiKey()!)}  (from {keySource})");
             return 0;
         });
         command.Subcommands.Add(BuildConfigSetUrlCommand());
         command.Subcommands.Add(BuildConfigClearUrlCommand());
+        command.Subcommands.Add(BuildConfigSetKeyCommand());
+        command.Subcommands.Add(BuildConfigClearKeyCommand());
         return command;
     }
 
@@ -328,6 +347,45 @@ public static class CommandFactory
             cfg.ApiUrl = null;
             cfg.Save();
             Console.WriteLine("Cleared saved API URL.");
+            return 0;
+        });
+        return command;
+    }
+
+    private static Command BuildConfigSetKeyCommand()
+    {
+        var keyArg = new Argument<string>("key") { Description = "Function key, sent as the x-functions-key header. Precedence: $SPOTIFYER_API_KEY > saved config." };
+        var command = new Command("set-key", "Save the Function API key to the config file (plain text; rotate with 'az functionapp keys').");
+        command.Arguments.Add(keyArg);
+        command.SetAction(pr =>
+        {
+            var key = pr.GetValue(keyArg)!.Trim();
+            if (key.Length == 0)
+            {
+                ConsoleOutput.Error("Provide a non-empty key (az functionapp keys list --query functionKeys.default).");
+                return 1;
+            }
+            var cfg = CliConfig.Load();
+            cfg.ApiKey = key;
+            cfg.Save();
+            Console.WriteLine($"Saved API key: {Mask(key)}");
+            Console.WriteLine($"Config file:   {CliConfig.FilePath}");
+            if (Environment.GetEnvironmentVariable("SPOTIFYER_API_KEY") is not null)
+                ConsoleOutput.Warn("Note: SPOTIFYER_API_KEY is set and overrides the saved key for this session.");
+            return 0;
+        });
+        return command;
+    }
+
+    private static Command BuildConfigClearKeyCommand()
+    {
+        var command = new Command("clear-key", "Remove the saved API key (revert to env var / none).");
+        command.SetAction(pr =>
+        {
+            var cfg = CliConfig.Load();
+            cfg.ApiKey = null;
+            cfg.Save();
+            Console.WriteLine("Cleared saved API key.");
             return 0;
         });
         return command;
