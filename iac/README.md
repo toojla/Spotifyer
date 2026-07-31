@@ -33,25 +33,31 @@ Deliberately *not* granted (add only if needed):
 The workflow authenticates with OIDC federated credentials — no secret
 material is stored in GitHub, only IDs.
 
-```bash
+```powershell
 # 1. App registration + service principal
 az ad app create --display-name "spotifyer-github-deploy"    # note the appId
 az ad sp create --id <appId>
 
 # 2. Federated credential for this repo's main branch
-#    (covers workflow_dispatch runs, which execute on the selected branch ref)
-az ad app federated-credential create --id <appId> --parameters '{
+#    (covers workflow_dispatch runs, which execute on the selected branch ref).
+#    Inline JSON gets mangled by PowerShell quoting — pass a file instead.
+@'
+{
   "name": "spotifyer-main",
   "issuer": "https://token.actions.githubusercontent.com",
   "subject": "repo:toojla/Spotifyer:ref:refs/heads/main",
-  "audiences": ["api://AzureADTokenExchange"] }'
+  "audiences": ["api://AzureADTokenExchange"]
+}
+'@ | Set-Content fc.json
+az ad app federated-credential create --id <appId> --parameters fc.json
+Remove-Item fc.json
 
 # 3. Roles on the subscription. Contributor creates the resources; RBAC
 #    Administrator is required because the Bicep creates role assignments
 #    (Contributor alone cannot). This pair is tighter than Owner.
-az role assignment create --assignee <appId> --role "Contributor" \
+az role assignment create --assignee <appId> --role "Contributor" `
   --scope /subscriptions/<subId>
-az role assignment create --assignee <appId> --role "Role Based Access Control Administrator" \
+az role assignment create --assignee <appId> --role "Role Based Access Control Administrator" `
   --scope /subscriptions/<subId>
 
 # 4. GitHub repo secrets (IDs, not credentials)
