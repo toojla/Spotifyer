@@ -15,6 +15,7 @@ dotnet test --filter "FullyQualifiedName~FullScenario_AgainstAzurite"   # a sing
 dotnet run --project src/Spotifyer.AppHost          # Aspire: starts Azurite + Functions + dashboard
 func start --script-root src/Spotifyer.Functions    # Functions host alone (needs Azurite on :10002 for Tables)
 dotnet run --project src/Spotifyer.Cli -- <command> # CLI (status | sync | import | new-artists | top | login)
+az deployment sub create --location swedencentral --template-file iac/main.bicep --parameters iac/main.bicepparam   # deploy to Azure (add --what-if to dry-run)
 ```
 
 - **Solution is `Spotifyer.slnx`** (new XML solution format), not a `.sln`.
@@ -57,6 +58,10 @@ Table names in `Storage/TableNames`: `plays`, `artists`, `syncstate`, `tokens`, 
 ### Auth flow
 
 OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Recently-played retains only ~50 plays, so the twice-weekly `SyncTimer` (`0 0 6 * * 1,4` = Mon & Thu 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
+
+### Deployment (`iac/`)
+
+Subscription-scope Bicep (`iac/main.bicep` creates the RG, `iac/resources.bicep` the resources) deployed by the manual-only `deploy` workflow (`.github/workflows/deploy.yml`, OIDC — no stored credentials). All storage access is identity-based: **in Azure, `ConnectionStrings__tables` holds the table-service *URI*, not a connection string** — the Aspire table client switches to `DefaultAzureCredential` on URI input, so the same `Program.cs` works against Azurite (connection string) and Azure (managed identity). Never set `WEBSITE_TIME_ZONE` on the function app (invariant 5: everything is UTC). Bootstrap + runbook: `iac/README.md`.
 
 ## Conventions
 

@@ -2,6 +2,13 @@
   <Folder Name="/Solution Items/">
     <File Path="README.md" />
   </Folder>
+  <Folder Name="/iac/">
+    <File Path="iac/main.bicep" />
+    <File Path="iac/resources.bicep" />
+    <File Path="iac/main.bicepparam" />
+    <File Path="iac/README.md" />
+    <File Path=".github/workflows/deploy.yml" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Spotifyer.AppHost/Spotifyer.AppHost.csproj" />
     <Project Path="src/Spotifyer.Cli/Spotifyer.Cli.csproj" />

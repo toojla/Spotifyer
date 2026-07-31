@@ -1,0 +1,8 @@
+using 'main.bicep'
+
+param baseName = 'spotifyer'
+param location = 'swedencentral'
+param enableApplicationInsights = false
+// Optional: your own objectId (az ad signed-in-user show --query id -o tsv) so
+// you can browse the tables with --auth-mode login; shared keys are disabled.
+param deployerPrincipalId = ''
