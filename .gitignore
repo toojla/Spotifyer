@@ -16,6 +16,10 @@ token.json
 samples/Streaming_History_Audio_*.json
 !samples/Streaming_History_Audio_sample.json
 
+# Deployment artifacts (workflow publish output; azd/az local state)
+publish/
+.azure/
+
 # IDE
 .vs/
 .idea/

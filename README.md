@@ -109,6 +109,26 @@ spotifyer status
 
 Bump `<Version>` in `Spotifyer.Cli.csproj`, re-`pack`, then `dotnet tool update --global --add-source src/Spotifyer.Cli/nupkg Spotifyer.Cli` to upgrade. Uninstall with `dotnet tool uninstall --global Spotifyer.Cli`.
 
+## Deploy to Azure
+
+The `iac/` folder holds subscription-scope Bicep that provisions everything (resource group, storage,
+Flex Consumption plan, function app — all storage access via managed identity), and
+`.github/workflows/deploy.yml` builds, tests, and deploys it — trigger it manually from the Actions tab
+or `gh workflow run deploy.yml`. One-time OIDC bootstrap, local deploy commands, and the full
+verification checklist live in [`iac/README.md`](iac/README.md).
+
+```powershell
+# Deploy (or dry-run with --what-if) straight from your machine:
+az deployment sub create --location swedencentral `
+  --template-file iac/main.bicep --parameters iac/main.bicepparam
+
+# Then point the CLI at it and seed the token:
+$key = az functionapp keys list -g rg-spotifyer-prod -n <funcName> --query "functionKeys.default" -o tsv
+spotifyer config set-url https://<funcName>.azurewebsites.net
+$env:SPOTIFYER_API_KEY = $key
+spotifyer login --client-id <YOUR_CLIENT_ID>   # PKCE stays local; no Spotify redirect-URI changes
+```
+
 ## Tests
 
 ```powershell
