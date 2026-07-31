@@ -41,6 +41,9 @@ jobs:
         with:
           name: functionapp
           path: publish
+          # The publish output contains .azurefunctions/ at its root, which
+          # Kudu requires — upload-artifact drops hidden files by default.
+          include-hidden-files: true
 
   infra:
     runs-on: ubuntu-latest
