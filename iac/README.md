@@ -101,7 +101,7 @@ $app = az deployment sub show --name <deploymentName> --query properties.outputs
 $key = az functionapp keys list -g rg-spotifyer-prod -n $app --query "functionKeys.default" -o tsv
 
 spotifyer config set-url https://$app.azurewebsites.net
-$env:SPOTIFYER_API_KEY = $key    # sent as x-functions-key; endpoints enforce keys in Azure
+spotifyer config set-key $key    # sent as x-functions-key; persisted in %APPDATA%\Spotifyer\config.json
 spotifyer login                  # PKCE stays local; forwards the token so the sync timer can run
 ```
 

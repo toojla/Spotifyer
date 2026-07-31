@@ -79,8 +79,8 @@ dotnet run --project src/Spotifyer.Cli -- sync
 ```
 
 The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved config (`spotifyer config set-url`) >
-`http://localhost:7071`. `SPOTIFYER_API_KEY` sets the `x-functions-key` header for a deployed Function (local
-`func` does not enforce keys).
+`http://localhost:7071`. The API key — sent as the `x-functions-key` header for a deployed Function (local
+`func` does not enforce keys) — is resolved as `$SPOTIFYER_API_KEY` > saved config (`spotifyer config set-key`).
 
 ## CLI commands
 
@@ -92,9 +92,11 @@ The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved conf
 | `new-artists [--year] [--since-last-sync] [--limit]` | First-heard artists. |
 | `top [--year] [--by plays\|minutes] [--limit]` | Most-played artists for a year. |
 | `status` | Counts, coverage, last sync, auth state. |
-| `config` | Show the resolved API URL and which source it came from. |
+| `config` | Show the resolved API URL and API key (masked) and which sources they came from. |
 | `config set-url <url>` | Save a permanent API base URL (to `%APPDATA%\Spotifyer\config.json`). |
 | `config clear-url` | Remove the saved URL (revert to env var / default). |
+| `config set-key <key>` | Save the Function API key (plain text in the same config file; `$SPOTIFYER_API_KEY` still overrides). |
+| `config clear-key` | Remove the saved key (revert to env var / none). |
 
 ## Install the CLI globally
 
@@ -125,7 +127,7 @@ az deployment sub create --location swedencentral `
 # Then point the CLI at it and seed the token:
 $key = az functionapp keys list -g rg-spotifyer-prod -n <funcName> --query "functionKeys.default" -o tsv
 spotifyer config set-url https://<funcName>.azurewebsites.net
-$env:SPOTIFYER_API_KEY = $key
+spotifyer config set-key $key                  # or $env:SPOTIFYER_API_KEY per session
 spotifyer login --client-id <YOUR_CLIENT_ID>   # PKCE stays local; no Spotify redirect-URI changes
 ```
 
