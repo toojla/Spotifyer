@@ -123,7 +123,7 @@ az deployment sub create --location swedencentral `
   --template-file iac/main.bicep --parameters iac/main.bicepparam
 
 # Then point the CLI at it and seed the token:
-$key = az functionapp keys list -g rg-spotifyer -n <funcName> --query "functionKeys.default" -o tsv
+$key = az functionapp keys list -g rg-spotifyer-prod -n <funcName> --query "functionKeys.default" -o tsv
 spotifyer config set-url https://<funcName>.azurewebsites.net
 $env:SPOTIFYER_API_KEY = $key
 spotifyer login --client-id <YOUR_CLIENT_ID>   # PKCE stays local; no Spotify redirect-URI changes

@@ -11,6 +11,9 @@
 @description('Base name used to derive resource names.')
 param baseName string
 
+@description('Environment suffix applied to resource names (e.g. prod).')
+param environment string
+
 @description('Region for all resources.')
 param location string
 
@@ -23,10 +26,12 @@ param deployerPrincipalId string
 @description('Escape hatch: re-enable storage shared-key auth if an identity-based connection misbehaves.')
 param allowSharedKeyAccess bool
 
+var nameSuffix = '${baseName}-${environment}'
+
 // ---------- Storage (host + app data) ----------
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: take('st${baseName}${uniqueString(resourceGroup().id)}', 24)
+  name: take('st${baseName}${environment}${uniqueString(resourceGroup().id)}', 24)
   location: location
   sku: { name: 'Standard_LRS' }
   kind: 'StorageV2'
@@ -52,7 +57,7 @@ resource deploymentsContainer 'Microsoft.Storage/storageAccounts/blobServices/co
 // ---------- Optional telemetry ----------
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if (enableApplicationInsights) {
-  name: 'log-${baseName}'
+  name: 'log-${nameSuffix}'
   location: location
   properties: {
     sku: { name: 'PerGB2018' }
@@ -61,7 +66,7 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if
 }
 
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = if (enableApplicationInsights) {
-  name: 'appi-${baseName}'
+  name: 'appi-${nameSuffix}'
   location: location
   kind: 'web'
   properties: {
@@ -73,7 +78,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = if (enableAppl
 // ---------- Flex Consumption plan + Function app ----------
 
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
-  name: 'plan-${baseName}'
+  name: 'plan-${nameSuffix}'
   location: location
   kind: 'functionapp'
   sku: {
@@ -114,7 +119,7 @@ var appInsightsSettings = enableApplicationInsights
   : []
 
 resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
-  name: 'func-${baseName}-${uniqueString(resourceGroup().id)}'
+  name: 'func-${nameSuffix}-${uniqueString(resourceGroup().id)}'
   location: location
   kind: 'functionapp,linux'
   identity: { type: 'SystemAssigned' }

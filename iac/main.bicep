@@ -10,6 +10,9 @@ targetScope = 'subscription'
 @description('Base name used to derive all resource names.')
 param baseName string = 'spotifyer'
 
+@description('Environment suffix applied to resource names (e.g. prod).')
+param environment string = 'prod'
+
 @description('Region for the resource group and all resources.')
 param location string = 'swedencentral'
 
@@ -23,7 +26,7 @@ param deployerPrincipalId string = ''
 param allowSharedKeyAccess bool = false
 
 resource rg 'Microsoft.Resources/resourceGroups@2024-03-01' = {
-  name: 'rg-${baseName}'
+  name: 'rg-${baseName}-${environment}'
   location: location
 }
 
@@ -32,6 +35,7 @@ module app 'resources.bicep' = {
   scope: rg
   params: {
     baseName: baseName
+    environment: environment
     location: location
     enableApplicationInsights: enableApplicationInsights
     deployerPrincipalId: deployerPrincipalId

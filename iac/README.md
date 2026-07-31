@@ -8,11 +8,11 @@ Azure subscription, plus the runbook for the GitHub Actions workflow
 
 | Resource | Name | Notes |
 | --- | --- | --- |
-| Resource group | `rg-spotifyer` | Created by the subscription-scope `main.bicep` |
-| Storage account | `stspotifyer<hash>` | Standard_LRS; hosts both `AzureWebJobsStorage` and the app's tables; **shared keys disabled** — all access is identity-based |
-| Flex Consumption plan | `plan-spotifyer` | FC1, Linux |
-| Function app | `func-spotifyer-<hash>` | dotnet-isolated 10.0, system-assigned identity |
-| Log Analytics + App Insights | `log-spotifyer` / `appi-spotifyer` | **Off by default** (`enableApplicationInsights=false`); flip the param and redeploy to enable |
+| Resource group | `rg-spotifyer-prod` | Created by the subscription-scope `main.bicep` |
+| Storage account | `stspotifyerprod<hash>` | Standard_LRS; hosts both `AzureWebJobsStorage` and the app's tables; **shared keys disabled** — all access is identity-based |
+| Flex Consumption plan | `plan-spotifyer-prod` | FC1, Linux |
+| Function app | `func-spotifyer-prod-<hash>` | dotnet-isolated 10.0, system-assigned identity |
+| Log Analytics + App Insights | `log-spotifyer-prod` / `appi-spotifyer-prod` | **Off by default** (`enableApplicationInsights=false`); flip the param and redeploy to enable |
 
 Identity model: the function app's system-assigned identity gets *Storage Blob
 Data Owner* (host storage + deployment package) and *Storage Table Data
@@ -92,7 +92,7 @@ with `--auth-mode login` — with shared keys disabled there is no other way.
 
 ```powershell
 $app = az deployment sub show --name <deploymentName> --query properties.outputs.functionAppName.value -o tsv
-$key = az functionapp keys list -g rg-spotifyer -n $app --query "functionKeys.default" -o tsv
+$key = az functionapp keys list -g rg-spotifyer-prod -n $app --query "functionKeys.default" -o tsv
 
 spotifyer config set-url https://$app.azurewebsites.net
 $env:SPOTIFYER_API_KEY = $key    # sent as x-functions-key; endpoints enforce keys in Azure
@@ -105,8 +105,8 @@ retains ~50 plays.
 
 ## Verification checklist
 
-1. App running: `az functionapp show -g rg-spotifyer -n <app> --query state` → `Running`
-2. All functions indexed: `az functionapp function list -g rg-spotifyer -n <app> -o table` → 7 entries incl. `SyncTimer` (the workflow's smoke step checks this too)
+1. App running: `az functionapp show -g rg-spotifyer-prod -n <app> --query state` → `Running`
+2. All functions indexed: `az functionapp function list -g rg-spotifyer-prod -n <app> -o table` → 7 entries incl. `SyncTimer` (the workflow's smoke step checks this too)
 3. HTTP + managed identity: `curl https://<app>.azurewebsites.net/api/status -H "x-functions-key: $key"` → 200 (a 200 proves the host started, meaning `EnsureTablesAsync` succeeded over MI)
 4. Tables exist: `az storage table list --account-name <acct> --auth-mode login -o table` → `plays, artists, syncstate, tokens, meta` (needs `deployerPrincipalId` set)
 5. Write path: `spotifyer import samples/Streaming_History_Audio_sample.json` then `spotifyer status` → non-zero counts
@@ -117,7 +117,7 @@ retains ~50 plays.
 
 - **First-deploy RBAC lag**: role assignments can take a few minutes to
   propagate, so the very first start may log 403s from `EnsureTablesAsync` and
-  crash-loop briefly. It self-heals; `az functionapp restart -g rg-spotifyer -n <app>` is the nudge.
+  crash-loop briefly. It self-heals; `az functionapp restart -g rg-spotifyer-prod -n <app>` is the nudge.
 - **`Azure/functions-action` + Flex**: the workflow uses `sku: flexconsumption`
   with `remote-build: false`. If the action misbehaves, the fallback is
   `az functionapp deployment source config-zip` (see the comment in `deploy.yml`).

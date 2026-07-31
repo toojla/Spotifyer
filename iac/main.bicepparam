@@ -1,6 +1,7 @@
 using 'main.bicep'
 
 param baseName = 'spotifyer'
+param environment = 'prod'
 param location = 'swedencentral'
 param enableApplicationInsights = false
 // Optional: your own objectId (az ad signed-in-user show --query id -o tsv) so
