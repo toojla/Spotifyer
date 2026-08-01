@@ -39,7 +39,7 @@ These are load-bearing design decisions; breaking them silently corrupts data or
 
 1. **Single writer.** All mutations flow through the Function. The CLI is read/forward-only. This is what makes `TableStatsStore`'s read-modify-write aggregate counters race-free — do not add a second writer (e.g. CLI writing storage directly) without rethinking the stats path.
 
-2. **Dedup key is centralized and must be identical across both write paths.** `Keys.NaturalKey` (= `sha1(played-at-second | track-uri-or-name | normalized-artist)`) and `Keys.NameKey` (trim/lowercase/collapse-whitespace) are the *only* place keys are computed. The GDPR importer and the API sync both go through `PlayIngestor`, which calls these. If you change normalization or the key recipe, existing rows will stop deduping against new ones.
+2. **Dedup key is centralized and must be identical across both write paths.** `Keys.NaturalKey` (= `sha1(played-at-second | track-uri-or-name | normalized-artist)`) and `Keys.NameKey` (trim/lowercase/collapse-whitespace, then `%xx`-escape the chars Azure Table keys forbid: `/ \ # ?` + control chars — the name key doubles as the artists RowKey) are the *only* place keys are computed. The GDPR importer and the API sync both go through `PlayIngestor`, which calls these. If you change normalization or the key recipe, existing rows will stop deduping against new ones.
 
 3. **`PlayIngestor.IngestBatchAsync` is the one write path.** Per play: upsert artist (reconcile) → try-insert play (dedup) → update stats. Both `POST /api/import` (GDPR) and the API sync funnel through it. Add new ingestion sources here, not by writing stores directly.
 

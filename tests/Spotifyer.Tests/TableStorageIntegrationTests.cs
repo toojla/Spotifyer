@@ -80,6 +80,8 @@ public class TableStorageIntegrationTests
             Gdpr("Tame Impala", "Let It Happen", "spotify:track:lih", "2024-05-21T20:15:10Z", 467000),
             Gdpr("Tame Impala", "Let It Happen", "spotify:track:lih", "2024-05-21T20:15:10Z", 467000), // dup
             Gdpr("Boards of Canada", "Roygbiv", "spotify:track:roy", "2024-11-01T12:00:00Z", 150000),
+            Gdpr("Therapy?", "Screamager", "spotify:track:scr", "2024-08-15T21:00:00Z", 180000), // '?' forbidden in Table keys -> escaped name key
+            Gdpr("AC/DC", "Thunderstruck", "spotify:track:thun", "2024-09-02T17:30:00Z", 292000), // '/' likewise
             Gdpr("Tame Impala", "The Less I Know the Better", "spotify:track:tlik", "2025-01-15T09:30:00Z", 216000),
             Gdpr("Khruangbin", "Maria Tambien", "spotify:track:maria", "2025-03-03T18:45:00Z", 250000),
             Gdpr("Khruangbin", "August 10", "spotify:track:aug", "2025-03-03T18:49:30Z", 200000),
@@ -88,7 +90,7 @@ public class TableStorageIntegrationTests
         };
 
         var r1 = await ingestor.IngestBatchAsync(batch, default);
-        Assert.Equal(9, r1.Inserted);
+        Assert.Equal(11, r1.Inserted);
         Assert.Equal(1, r1.Deduped);
 
         // API play for an existing name-only artist -> reconciles (backfills Spotify id), distinct track.
@@ -98,11 +100,11 @@ public class TableStorageIntegrationTests
         }, default);
 
         var st = await stats.GetAsync(default);
-        Assert.Equal(10, st.PlayCount);
-        Assert.Equal(5, st.ArtistCount);
+        Assert.Equal(12, st.PlayCount);
+        Assert.Equal(7, st.ArtistCount);
 
         var na2024 = await artists.FirstSeenBetweenAsync("2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z", null, default);
-        Assert.Equal(3, na2024.Count);   // Daft Punk, Tame Impala, Boards of Canada
+        Assert.Equal(5, na2024.Count);   // Daft Punk, Tame Impala, Therapy?, AC/DC, Boards of Canada
 
         var na2025 = await artists.FirstSeenBetweenAsync("2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z", null, default);
         Assert.Equal(2, na2025.Count);   // Khruangbin, Fred again.. (Tame Impala first seen 2024)
@@ -120,11 +122,17 @@ public class TableStorageIntegrationTests
         Assert.Equal("5INjqkS1o8h1imAzPqGZBb", tame.SpotifyId);   // reconciled
         Assert.Equal("2024-05-21T20:15:10Z", tame.FirstSeenUtc);  // first-seen stays in 2024
 
+        // Forbidden-key-char artists round-trip with escaped name keys.
+        var therapy = Assert.Single(all, a => a.Name == "Therapy?");
+        Assert.Equal("therapy%3f", therapy.NameKey);
+        var acdc = Assert.Single(all, a => a.Name == "AC/DC");
+        Assert.Equal("ac%2fdc", acdc.NameKey);
+
         // Idempotency: re-ingesting the whole batch inserts nothing.
         var r2 = await ingestor.IngestBatchAsync(batch, default);
         Assert.Equal(0, r2.Inserted);
-        Assert.Equal(10, r2.Deduped);
-        Assert.Equal(10, (await stats.GetAsync(default)).PlayCount);
+        Assert.Equal(12, r2.Deduped);
+        Assert.Equal(12, (await stats.GetAsync(default)).PlayCount);
     }
 
     private static async Task RetryEnsureTablesAsync(TableServiceClient svc)
