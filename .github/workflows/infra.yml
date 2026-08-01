@@ -18,18 +18,18 @@ permissions:
   id-token: write # OIDC federated login (azure/login)
   contents: read
 
-# Gates standalone runs only: when called from deploy.yml this executes inside
-# the caller's run, which already holds the deploy-prod group.
-concurrency:
-  group: deploy-prod
-  cancel-in-progress: false # never cancel an in-flight ARM deployment
-
 env:
   DEPLOYMENT_LOCATION: swedencentral
 
 jobs:
   infra:
     runs-on: ubuntu-latest
+    # Job-level with its OWN group: serializes concurrent Bicep runs (standalone
+    # infra vs deploy's infra call) without sharing deploy.yml's deploy-prod
+    # group — a called workflow queuing on its caller's group deadlocks.
+    concurrency:
+      group: infra-prod
+      cancel-in-progress: false # never cancel an in-flight ARM deployment
     outputs:
       function_app_name: ${{ steps.deploy.outputs.function_app_name }}
       resource_group: ${{ steps.deploy.outputs.resource_group }}
