@@ -30,8 +30,8 @@ public sealed record IngestResult(int Inserted, int Deduped)
 /// <summary>Persisted Spotify token + the client id it belongs to.</summary>
 public sealed class StoredToken
 {
-    public string ClientId { get; set; }
-    public PKCETokenResponse Token { get; set; }
+    public required string ClientId { get; set; }
+    public required PKCETokenResponse Token { get; set; }
 }
 
 public interface IArtistStore
