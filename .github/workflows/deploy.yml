@@ -1,5 +1,6 @@
-# Manual-only deployment: build + test the solution, deploy the Bicep infra,
-# then push the Functions package to the Flex Consumption app.
+# Manual-only deployment: build + test the solution, ensure the infra is
+# current (reuses the infra workflow), then push the Functions package to the
+# Flex Consumption app. Run infra.yml instead to update infra without deploying.
 #
 # One-time setup (OIDC app registration, GitHub secrets): see iac/README.md.
 name: deploy
@@ -14,9 +15,6 @@ permissions:
 concurrency:
   group: deploy-prod
   cancel-in-progress: false # never cancel an in-flight ARM deployment
-
-env:
-  DEPLOYMENT_LOCATION: swedencentral
 
 jobs:
   build:
@@ -46,32 +44,11 @@ jobs:
           include-hidden-files: true
 
   infra:
-    runs-on: ubuntu-latest
-    outputs:
-      function_app_name: ${{ steps.deploy.outputs.function_app_name }}
-      resource_group: ${{ steps.deploy.outputs.resource_group }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Deploy Bicep (subscription scope)
-        id: deploy
-        run: |
-          outputs=$(az deployment sub create \
-            --name "spotifyer-${{ github.run_number }}" \
-            --location "$DEPLOYMENT_LOCATION" \
-            --template-file iac/main.bicep \
-            --parameters iac/main.bicepparam \
-            --query properties.outputs \
-            --output json)
-          echo "$outputs"
-          echo "function_app_name=$(echo "$outputs" | jq -r .functionAppName.value)" >> "$GITHUB_OUTPUT"
-          echo "resource_group=$(echo "$outputs" | jq -r .resourceGroupName.value)" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/infra.yml
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
 
   deploy:
     runs-on: ubuntu-latest

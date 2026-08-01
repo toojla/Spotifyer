@@ -72,12 +72,16 @@ az functionapp list-flexconsumption-runtimes --location swedencentral --runtime 
 
 ## Deploying
 
-**Via GitHub Actions (normal path):** run the `deploy` workflow from the
-Actions tab, or:
+**Via GitHub Actions (normal path):** run the `deploy` workflow (build + test +
+infra + app) from the Actions tab, or:
 
 ```bash
 gh workflow run deploy.yml
+gh workflow run infra.yml    # infra only - no build, no app deploy
 ```
+
+`deploy.yml` calls `infra.yml` as a reusable workflow, so both paths run the
+identical Bicep step.
 
 **Locally (same template, e.g. for a dry run):**
 

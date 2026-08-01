@@ -8,6 +8,7 @@
     <File Path="iac/main.bicepparam" />
     <File Path="iac/README.md" />
     <File Path=".github/workflows/deploy.yml" />
+    <File Path=".github/workflows/infra.yml" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Spotifyer.AppHost/Spotifyer.AppHost.csproj" />
