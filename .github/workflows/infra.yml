@@ -1,0 +1,57 @@
+# Provision/update the Azure resources on their own — no build, no app deploy.
+# Also called as a reusable job by deploy.yml, so app deploys always run
+# against current infra. One-time setup (OIDC, secrets): see iac/README.md.
+name: infra
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      function_app_name:
+        description: Name of the deployed function app
+        value: ${{ jobs.infra.outputs.function_app_name }}
+      resource_group:
+        description: Resource group holding the function app
+        value: ${{ jobs.infra.outputs.resource_group }}
+
+permissions:
+  id-token: write # OIDC federated login (azure/login)
+  contents: read
+
+# Gates standalone runs only: when called from deploy.yml this executes inside
+# the caller's run, which already holds the deploy-prod group.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false # never cancel an in-flight ARM deployment
+
+env:
+  DEPLOYMENT_LOCATION: swedencentral
+
+jobs:
+  infra:
+    runs-on: ubuntu-latest
+    outputs:
+      function_app_name: ${{ steps.deploy.outputs.function_app_name }}
+      resource_group: ${{ steps.deploy.outputs.resource_group }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy Bicep (subscription scope)
+        id: deploy
+        run: |
+          outputs=$(az deployment sub create \
+            --name "spotifyer-${{ github.run_id }}" \
+            --location "$DEPLOYMENT_LOCATION" \
+            --template-file iac/main.bicep \
+            --parameters iac/main.bicepparam \
+            --query properties.outputs \
+            --output json)
+          echo "$outputs"
+          echo "function_app_name=$(echo "$outputs" | jq -r .functionAppName.value)" >> "$GITHUB_OUTPUT"
+          echo "resource_group=$(echo "$outputs" | jq -r .resourceGroupName.value)" >> "$GITHUB_OUTPUT"
