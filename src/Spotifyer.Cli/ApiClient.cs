@@ -26,4 +26,8 @@ public sealed class ApiClient
 
     public Task<HttpResponseMessage> PostRawAsync<TReq>(string path, TReq body, CancellationToken ct) =>
         _http.PostAsJsonAsync(path, body, ct);
+
+    /// <summary>Raw GET for callers that need to inspect the status code (e.g. a friendly 404).</summary>
+    public Task<HttpResponseMessage> GetRawAsync(string path, CancellationToken ct) =>
+        _http.GetAsync(path, ct);
 }

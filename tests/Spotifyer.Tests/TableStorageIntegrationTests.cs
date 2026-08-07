@@ -128,6 +128,17 @@ public class TableStorageIntegrationTests
         var acdc = Assert.Single(all, a => a.Name == "AC/DC");
         Assert.Equal("ac%2fdc", acdc.NameKey);
 
+        // Analytics read paths: year scan round-trips full fidelity; artist point-read + full scan.
+        var year2024 = await plays.GetYearAsync(2024, default);
+        Assert.Equal(6, year2024.Count);
+        Assert.All(year2024, p => Assert.StartsWith("2024", p.PlayedAtUtc));
+        Assert.Contains(year2024, p => p.Source == PlaySource.Gdpr && p.TrackUri == "spotify:track:omt");
+
+        var tamePoint = await artists.GetByNameKeyAsync("tame impala", default);
+        Assert.Equal("5INjqkS1o8h1imAzPqGZBb", tamePoint?.SpotifyId);
+        Assert.Null(await artists.GetByNameKeyAsync("nobody", default));
+        Assert.Equal(7, (await artists.GetAllAsync(default)).Count);
+
         // Idempotency: re-ingesting the whole batch inserts nothing.
         var r2 = await ingestor.IngestBatchAsync(batch, default);
         Assert.Equal(0, r2.Inserted);

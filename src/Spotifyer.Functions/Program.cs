@@ -4,6 +4,7 @@ using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Azure.Functions.Worker.OpenTelemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Spotifyer.Core.Analytics;
 using Spotifyer.Core.Auth;
 using Spotifyer.Storage;
 
@@ -16,6 +17,7 @@ builder.AddAzureTableServiceClient("tables");
 
 builder.Services.AddSpotifyerStorage();
 builder.Services.AddSingleton<SpotifyClientFactory>();
+builder.Services.AddSingleton<AnalyticsService>();
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
 {
