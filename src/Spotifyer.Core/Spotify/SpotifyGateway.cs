@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Logging;
 using SpotifyAPI.Web;
 using Spotifyer.Core.Domain;
@@ -47,6 +48,32 @@ public sealed class SpotifyGateway(SpotifyClient client, ILogger? logger = null)
         }
 
         return new RecentlyPlayedPage(plays, maxMs);
+    }
+
+    // Spotify removed the batch GET /artists endpoint (SpotifyAPI-NET marks GetSeveral
+    // obsolete), so this fetches one artist per call; WithRetry still absorbs 429s. Callers
+    // keep enrichment runs bounded so a request never outlives Azure's HTTP response window.
+    public async Task<IReadOnlyList<ArtistGenreInfo>> GetArtistsGenresAsync(IReadOnlyList<string> spotifyIds, CancellationToken ct)
+    {
+        if (spotifyIds.Count > 50)
+            throw new ArgumentException("Pass at most 50 ids per call (callers chunk).", nameof(spotifyIds));
+
+        var results = new List<ArtistGenreInfo>(spotifyIds.Count);
+        foreach (var id in spotifyIds)
+        {
+            ct.ThrowIfCancellationRequested();
+            FullArtist artist;
+            try
+            {
+                artist = await WithRetry(() => client.Artists.Get(id, ct), ct);
+            }
+            catch (APIException ex) when (ex.Response?.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+            {
+                continue;   // deleted/unknown id -> absent from the result; the caller records it zero-genre
+            }
+            results.Add(new ArtistGenreInfo(artist.Id, artist.Genres ?? new List<string>()));
+        }
+        return results;
     }
 
     private async Task<T> WithRetry<T>(Func<Task<T>> action, CancellationToken ct)

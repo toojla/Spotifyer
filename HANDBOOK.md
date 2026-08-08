@@ -73,6 +73,29 @@ Top tracks in 2025 (by plays)
 Handy: `spotifyer top --year 2015 --by minutes --limit 25`. When ranking by minutes with API
 plays in the mix, a note reminds you minutes are approximate for those.
 
+### `top-genres` — what did you actually listen to?
+
+Needs genre data — run `spotifyer enrich` first (see Data management).
+
+```
+> spotifyer top-genres --year 2025
+Top genres in 2025 (by plays)
+# | Genre            | Plays | Minutes | Artists
+--+------------------+-------+---------+--------
+1 | psychedelic soul | 2     | 7       | 1
+2 | funk             | 2     | 7       | 1
+3 | electronic       | 1     | 3       | 1
+4 | house            | 1     | 3       | 1
+
+Coverage: 100% of 2025's plays have genre data (4/4). Plays count toward every genre of the
+artist, so genres overlap. GDPR-only artists lack Spotify ids until an API play backfills
+them - run 'spotifyer enrich' after syncs.
+```
+
+Two things to know: a play counts toward *every* genre of its artist (so percentages overlap
+by design), and coverage depends on how many artists have Spotify ids — old GDPR-only artists
+gain ids over time as API plays reconcile them.
+
 ### `wrapped` — the year-in-review
 
 ```
@@ -105,6 +128,7 @@ doesn't report listened time, so skips are unknowable there).
 Tame Impala
 First heard:   2024-05-21
 Spotify id:    (none - GDPR only so far)
+Genres:        (none - run 'spotifyer enrich')
 Total plays:   2
 Total minutes: 11
 
@@ -222,6 +246,32 @@ Accepts the zip straight from Spotify, an extracted folder, or a single
 `Streaming_History_Audio_*.json`. Fully idempotent — re-running an import (or importing
 overlapping exports) just counts dedupes; if it fails midway, run it again. `--dry-run` parses
 and counts locally without sending anything.
+
+### `enrich` — backfill Spotify genres
+
+Fetches genres for artists that have a Spotify id but no genre data yet, enabling
+`top-genres` and the genre lines in `artist`. Each Spotify lookup is one API call, so the
+server processes capped rounds and the CLI loops them until nothing is pending:
+
+```
+> spotifyer enrich
+  enriched 200 so far, 143 to go...
+Updated:         143  (this run - with genres: 128, without: 15)
+Genre coverage:  310/2481 artists (12.5%)
+With Spotify id: 343/2481  (GDPR-only artists gain ids when an API play reconciles them)
+```
+
+(Numbers above are illustrative of the output shape; your counts will differ.) Requires the
+server to be logged in — otherwise:
+
+```
+> spotifyer enrich
+No Spotify token stored. Run 'spotifyer login' first.
+```
+
+Re-running is cheap and idempotent: already-enriched artists (even those where Spotify
+returned zero genres) are skipped. Run it occasionally after syncs — new artists and newly
+reconciled GDPR artists become enrichable over time.
 
 ### `export` — everything to a local file
 

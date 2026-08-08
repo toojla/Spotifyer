@@ -57,6 +57,8 @@ public static class CommandFactory
         root.Subcommands.Add(BuildNewArtistsCommand());
         root.Subcommands.Add(BuildTopCommand());
         root.Subcommands.Add(BuildTopTracksCommand());
+        root.Subcommands.Add(BuildTopGenresCommand());
+        root.Subcommands.Add(BuildEnrichCommand());
         root.Subcommands.Add(BuildWrappedCommand());
         root.Subcommands.Add(BuildArtistCommand());
         root.Subcommands.Add(BuildCompareCommand());
@@ -460,6 +462,82 @@ public static class CommandFactory
         return command;
     }
 
+    private static Command BuildTopGenresCommand()
+    {
+        var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
+        var byOption = new Option<string>("--by") { Description = "Rank by 'plays' or 'minutes'.", DefaultValueFactory = _ => "plays" };
+        var limitOption = new Option<int>("--limit") { Description = "Number of genres to show.", DefaultValueFactory = _ => 10 };
+        var command = new Command("top-genres", "Show your most-played genres for a year (run 'enrich' first).");
+        command.Options.Add(yearOption);
+        command.Options.Add(byOption);
+        command.Options.Add(limitOption);
+        SetApiAction(command, async (pr, ct) =>
+        {
+            var by = (pr.GetValue(byOption) ?? "plays").ToLowerInvariant();
+            var query = new List<string> { $"by={by}", $"limit={pr.GetValue(limitOption)}" };
+            if (pr.GetValue(yearOption) is int y) query.Add($"year={y}");
+
+            var resp = await Api(pr).GetAsync<TopGenresResponse>($"api/top-genres?{string.Join("&", query)}", ct);
+            if (resp is null) { ConsoleOutput.Error("No response from the API."); return 1; }
+            OutputRenderer.Render(GetFormat(pr), resp, r => [new TableView(
+                $"Top genres in {r.Year} (by {r.By})",
+                ["#", "Genre", "Plays", "Minutes", "Artists"],
+                r.Genres.Select((g, i) => new[] { (i + 1).ToString(), g.Genre, g.PlayCount.ToString(), g.Minutes.ToString(), g.ArtistCount.ToString() }).ToList(),
+                Footnote: $"\nCoverage: {r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}% of {r.Year}'s plays have genre data ({r.CoveredPlays}/{r.TotalPlays}). " +
+                          "Plays count toward every genre of the artist, so genres overlap. GDPR-only artists lack Spotify ids until an API play backfills them - run 'spotifyer enrich' after syncs.",
+                WarnFootnote: r.MinutesApproxWarning ? MinutesApproxNote : null,
+                EmptyMessage: "  (no genre data yet - run 'spotifyer enrich' first)")]);
+            return 0;
+        });
+        return command;
+    }
+
+    private static Command BuildEnrichCommand()
+    {
+        var maxOption = new Option<int?>("--max") { Description = "Cap how many artists to enrich (default: keep running server-capped rounds until done)." };
+        var command = new Command("enrich", "Fetch Spotify genres for artists that have a Spotify id but no genre data yet.");
+        command.Options.Add(maxOption);
+        SetApiAction(command, async (pr, ct) =>
+        {
+            // The server caps each run (one Spotify call per artist); without --max we loop
+            // rounds until nothing is pending.
+            var api = Api(pr);
+            var explicitMax = pr.GetValue(maxOption);
+            var qs = explicitMax is int m ? $"?max={m}" : "";
+            var totalUpdated = 0;
+            EnrichResponse? r;
+
+            while (true)
+            {
+                var response = await api.PostRawAsync($"api/enrich{qs}", new { }, ct);
+                if (response.StatusCode == HttpStatusCode.Conflict)
+                {
+                    ConsoleOutput.Error(await response.Content.ReadAsStringAsync(ct));
+                    return 1;
+                }
+                response.EnsureSuccessStatusCode();
+                r = await response.Content.ReadFromJsonAsync<EnrichResponse>(ct);
+                if (r is null) { ConsoleOutput.Error("No response from the API."); return 1; }
+
+                totalUpdated += r.Updated;
+                if (r.Remaining > 0 && explicitMax is null && r.Updated > 0)
+                {
+                    Console.WriteLine($"  enriched {totalUpdated} so far, {r.Remaining} to go...");
+                    continue;
+                }
+                break;
+            }
+
+            Console.WriteLine($"Updated:         {totalUpdated}  (this run - with genres: {r.WithGenres}, without: {r.WithoutGenres})");
+            if (r.Remaining > 0)
+                Console.WriteLine($"Still pending:   {r.Remaining}  (run 'spotifyer enrich' again)");
+            Console.WriteLine($"Genre coverage:  {r.ArtistsEnriched}/{r.ArtistsTotal} artists ({r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}%)");
+            Console.WriteLine($"With Spotify id: {r.ArtistsWithSpotifyId}/{r.ArtistsTotal}  (GDPR-only artists gain ids when an API play reconciles them)");
+            return 0;
+        });
+        return command;
+    }
+
     private static Command BuildWrappedCommand()
     {
         var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
@@ -539,6 +617,7 @@ public static class CommandFactory
                     [
                         ["SpotifyId", r.SpotifyId ?? ""],
                         ["FirstSeenUtc", r.FirstSeenUtc],
+                        ["Genres", string.Join("|", r.Genres)],
                         ["TotalPlays", r.TotalPlays.ToString()],
                         ["TotalMinutes", r.TotalMinutes.ToString()],
                     ]),
@@ -552,6 +631,7 @@ public static class CommandFactory
                     Console.WriteLine(r.Name);
                     Console.WriteLine($"First heard:   {(r.FirstSeenUtc.Length >= 10 ? r.FirstSeenUtc[..10] : r.FirstSeenUtc)}");
                     Console.WriteLine($"Spotify id:    {r.SpotifyId ?? "(none - GDPR only so far)"}");
+                    Console.WriteLine($"Genres:        {(r.Genres.Count > 0 ? string.Join(", ", r.Genres) : "(none - run 'spotifyer enrich')")}");
                     Console.WriteLine($"Total plays:   {r.TotalPlays}");
                     Console.WriteLine($"Total minutes: {r.TotalMinutes}{(r.MinutesApproxWarning ? "  (approx - API plays use track duration)" : "")}");
                     Console.WriteLine();

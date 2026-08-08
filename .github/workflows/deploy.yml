@@ -76,9 +76,11 @@ jobs:
           remote-build: false # dotnet-isolated is precompiled
 
       # Indexing can lag a cold start, so retry before declaring failure.
-      - name: Smoke test - all 7 functions indexed
+      # NOTE: bump `expected` whenever a [Function] is added or removed - this is a
+      # deliberate tripwire proving the deployed package indexed completely.
+      - name: Smoke test - all functions indexed
         run: |
-          expected=7
+          expected=18
           for attempt in 1 2 3 4 5; do
             functions=$(az functionapp function list \
               --resource-group "${{ needs.infra.outputs.resource_group }}" \
@@ -92,5 +94,5 @@ jobs:
             fi
             sleep 15
           done
-          echo "::error::Expected $expected functions (6 HTTP + SyncTimer), found $count"
+          echo "::error::Expected $expected functions, found $count"
           exit 1

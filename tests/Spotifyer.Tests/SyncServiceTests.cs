@@ -20,6 +20,9 @@ public class SyncServiceTests
                 ? _page
                 : new RecentlyPlayedPage(Array.Empty<Play>(), null));
         }
+
+        public Task<IReadOnlyList<ArtistGenreInfo>> GetArtistsGenresAsync(IReadOnlyList<string> spotifyIds, CancellationToken ct) =>
+            throw new NotSupportedException("Sync tests never enrich.");
     }
 
     private static RecentlyPlayedPage TwoPlayPage()

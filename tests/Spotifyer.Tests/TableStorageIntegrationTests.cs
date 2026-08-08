@@ -139,6 +139,14 @@ public class TableStorageIntegrationTests
         Assert.Null(await artists.GetByNameKeyAsync("nobody", default));
         Assert.Equal(7, (await artists.GetAllAsync(default)).Count);
 
+        // Genre enrichment: pipe-encoded round-trip + pending-set semantics.
+        var pendingBefore = await artists.GetPendingGenreEnrichmentAsync(null, default);
+        Assert.Equal("Tame Impala", Assert.Single(pendingBefore).Name);   // only artist with a SpotifyId
+        await artists.ApplyGenresAsync("tame impala", ["psychedelic rock", "neo-psychedelia"], "2026-01-01T00:00:00Z", default);
+        var tameEnriched = await artists.GetByNameKeyAsync("tame impala", default);
+        Assert.Equal(["psychedelic rock", "neo-psychedelia"], tameEnriched!.Genres);
+        Assert.Empty(await artists.GetPendingGenreEnrichmentAsync(null, default));
+
         // Idempotency: re-ingesting the whole batch inserts nothing.
         var r2 = await ingestor.IngestBatchAsync(batch, default);
         Assert.Equal(0, r2.Inserted);

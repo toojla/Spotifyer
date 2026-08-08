@@ -48,6 +48,12 @@ public interface IArtistStore
 
     /// <summary>All artists (single partition; a few thousand rows at personal scale).</summary>
     Task<IReadOnlyList<Artist>> GetAllAsync(CancellationToken ct);
+
+    /// <summary>Artists with a Spotify id but no genre-enrichment watermark yet.</summary>
+    Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, CancellationToken ct);
+
+    /// <summary>Write genres + watermark onto one artist. Only ever called from the Function (single writer).</summary>
+    Task ApplyGenresAsync(string nameKey, IReadOnlyList<string> genres, string updatedUtc, CancellationToken ct);
 }
 
 public interface IPlayStore

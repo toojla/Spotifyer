@@ -123,6 +123,7 @@ public sealed class ArtistDetailResponse
     public long TotalPlays { get; set; }
     public long TotalMinutes { get; set; }
     public bool MinutesApproxWarning { get; set; }
+    public List<string> Genres { get; set; } = new();
     public List<ArtistYearDto> Years { get; set; } = new();
     public List<TrackRankingDto> TopTracks { get; set; } = new();
 }
@@ -217,4 +218,41 @@ public sealed class ExportResponse
     public int Year { get; set; }
     public int Count { get; set; }
     public List<PlayDto> Plays { get; set; } = new();
+}
+
+public sealed class EnrichResponse
+{
+    public int Candidates { get; set; }
+    public int Updated { get; set; }
+    public int WithGenres { get; set; }
+    public int WithoutGenres { get; set; }
+
+    /// <summary>Artists still pending after this run (each run is capped; the CLI loops until 0).</summary>
+    public int Remaining { get; set; }
+
+    public long ArtistsTotal { get; set; }
+    public long ArtistsWithSpotifyId { get; set; }
+    public long ArtistsEnriched { get; set; }
+    public double CoveragePercent { get; set; }
+}
+
+public sealed class GenreRankingDto
+{
+    public string Genre { get; set; } = "";
+    public long PlayCount { get; set; }
+    public long Minutes { get; set; }
+    public long ArtistCount { get; set; }
+}
+
+public sealed class TopGenresResponse
+{
+    public int Year { get; set; }
+    public string By { get; set; } = "plays";
+    public long TotalPlays { get; set; }
+    public long CoveredPlays { get; set; }
+    public double CoveragePercent { get; set; }
+    public bool MinutesApproxWarning { get; set; }
+
+    /// <summary>Plays are credited in full to every genre of the artist, so genres overlap by design.</summary>
+    public List<GenreRankingDto> Genres { get; set; } = new();
 }
