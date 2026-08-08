@@ -54,5 +54,11 @@ public sealed class EnrichFunctions(
         {
             return new ObjectResult(ex.Message) { StatusCode = StatusCodes.Status409Conflict };
         }
+        catch (SpotifyAPI.Web.APIException ex)
+        {
+            logger.LogError(ex, "Spotify rejected the enrichment request.");
+            return new ObjectResult($"Spotify rejected the request: {ex.Message}. If this persists, the stored token may be invalid - run 'spotifyer login' again.")
+            { StatusCode = StatusCodes.Status409Conflict };
+        }
     }
 }

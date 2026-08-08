@@ -57,7 +57,7 @@ Table names in `Storage/TableNames`: `plays`, `artists`, `syncstate`, `tokens`, 
 
 ### Auth flow
 
-OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Recently-played retains only ~50 plays, so the thrice-weekly `SyncTimer` (`0 0 6 * * 1,4,6` = Mon, Thu & Sat 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
+OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Two hard-won rules in that handler: the save is **synchronous** (rotated refresh tokens are single-use; a fire-and-forget write can be discarded when the Flex instance is torn down, stranding a consumed token), and a refresh response with an empty `refresh_token` (Spotify's "no rotation" case) must **keep the previous refresh token** — persisting it verbatim once bricked auth until re-login. Recently-played retains only ~50 plays, so the thrice-weekly `SyncTimer` (`0 0 6 * * 1,4,6` = Mon, Thu & Sat 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
 
 ### Deployment (`iac/`)
 
