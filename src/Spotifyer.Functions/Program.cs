@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Spotifyer.Core.Analytics;
 using Spotifyer.Core.Auth;
+using Spotifyer.Core.Enrichment;
 using Spotifyer.Storage;
 
 var builder = FunctionsApplication.CreateBuilder(args);
@@ -18,6 +19,13 @@ builder.AddAzureTableServiceClient("tables");
 builder.Services.AddSpotifyerStorage();
 builder.Services.AddSingleton<SpotifyClientFactory>();
 builder.Services.AddSingleton<AnalyticsService>();
+
+// MusicBrainz asks for a meaningful User-Agent as a condition of its free (1 req/s) API.
+builder.Services.AddHttpClient<IGenreSource, MusicBrainzGenreSource>(client =>
+{
+    client.BaseAddress = new Uri("https://musicbrainz.org/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Spotifyer/1.5 (+https://github.com/toojla/Spotifyer)");
+});
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
 {

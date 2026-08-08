@@ -1,94 +1,103 @@
 using Spotifyer.Core.Analytics;
 using Spotifyer.Core.Domain;
 using Spotifyer.Core.Enrichment;
-using Spotifyer.Core.Spotify;
 
 namespace Spotifyer.Tests;
 
 public class EnrichmentTests
 {
-    /// <summary>Serves canned genres; unknown ids are simply absent from the result (like Spotify).</summary>
-    private sealed class FakeGateway : ISpotifyGateway
+    /// <summary>Serves canned genres by name key; unmatched artists get an empty list.</summary>
+    private sealed class FakeGenreSource : IGenreSource
     {
-        public Dictionary<string, string[]> GenresById { get; } = new();
-        public List<int> BatchSizes { get; } = new();
+        public Dictionary<string, string[]> ByNameKey { get; } = new();
+        public List<string> Asked { get; } = new();
+        public int? ThrowAfter { get; set; }
 
-        public Task<RecentlyPlayedPage> GetRecentlyPlayedAsync(long? afterUnixMs, CancellationToken ct) =>
-            throw new NotSupportedException("Enrichment tests never sync.");
-
-        public Task<IReadOnlyList<ArtistGenreInfo>> GetArtistsGenresAsync(IReadOnlyList<string> spotifyIds, CancellationToken ct)
+        public Task<IReadOnlyList<string>> GetGenresAsync(Artist artist, CancellationToken ct)
         {
-            BatchSizes.Add(spotifyIds.Count);
-            IReadOnlyList<ArtistGenreInfo> result = spotifyIds
-                .Where(GenresById.ContainsKey)
-                .Select(id => new ArtistGenreInfo(id, GenresById[id]))
-                .ToList();
+            if (ThrowAfter is int limit && Asked.Count >= limit)
+                throw new HttpRequestException("503 storm");
+            Asked.Add(artist.NameKey);
+            IReadOnlyList<string> result = ByNameKey.TryGetValue(artist.NameKey, out var genres) ? genres : [];
             return Task.FromResult(result);
         }
     }
 
     [Fact]
-    public async Task Enrich_ChunksAtFifty_AndSkipsArtistsWithoutSpotifyId()
+    public async Task Enrich_CoversAllArtists_IncludingGdprOnlyOnes()
     {
         var stores = new InMemoryStores();
-        var gateway = new FakeGateway();
-        for (var i = 0; i < 60; i++)
-        {
-            await stores.Artists.UpsertAsync($"id-{i}", $"Artist {i}", Keys.NameKey($"Artist {i}"), "2024-01-01T00:00:00Z", default);
-            gateway.GenresById[$"id-{i}"] = ["indie rock"];
-        }
-        await stores.Artists.UpsertAsync(null, "Gdpr Only", Keys.NameKey("Gdpr Only"), "2024-01-01T00:00:00Z", default);
+        var source = new FakeGenreSource();
+        await stores.Artists.UpsertAsync("id-api", "Api Artist", Keys.NameKey("Api Artist"), "2024-01-01T00:00:00Z", default);
+        await stores.Artists.UpsertAsync(null, "Gdpr Only", Keys.NameKey("Gdpr Only"), "2015-01-01T00:00:00Z", default);
+        source.ByNameKey[Keys.NameKey("Gdpr Only")] = ["dansband"];
 
-        var summary = await new GenreEnrichmentService(gateway, stores.Artists).EnrichAsync(null, default);
+        var summary = await new GenreEnrichmentService(source, stores.Artists).EnrichAsync(null, refresh: false, default);
 
-        Assert.Equal([50, 10], gateway.BatchSizes);   // chunked at Spotify's limit
-        Assert.Equal(60, summary.Candidates);          // GDPR-only artist never a candidate
-        Assert.Equal(60, summary.Updated);
-        Assert.Equal(60, summary.WithGenres);
-        Assert.Equal(0, summary.WithoutGenres);
+        Assert.Equal(2, summary.Candidates);   // name-based: no Spotify id required
+        Assert.Equal(2, summary.Updated);
+        Assert.Equal(1, summary.WithGenres);
+        Assert.Equal(1, summary.WithoutGenres);
+        var gdpr = await stores.Artists.GetByNameKeyAsync(Keys.NameKey("Gdpr Only"), default);
+        Assert.Equal(["dansband"], gdpr!.Genres);
     }
 
     [Fact]
-    public async Task Enrich_ZeroGenreAndDeletedArtists_LeaveThePendingSet()
+    public async Task Enrich_UnmatchedArtistsLeaveThePendingSet_AndRefreshReChecksThem()
     {
         var stores = new InMemoryStores();
-        var gateway = new FakeGateway();
-        await stores.Artists.UpsertAsync("id-known", "Known", Keys.NameKey("Known"), "2024-01-01T00:00:00Z", default);
-        await stores.Artists.UpsertAsync("id-empty", "No Genres", Keys.NameKey("No Genres"), "2024-01-01T00:00:00Z", default);
-        await stores.Artists.UpsertAsync("id-gone", "Deleted On Spotify", Keys.NameKey("Deleted On Spotify"), "2024-01-01T00:00:00Z", default);
-        gateway.GenresById["id-known"] = ["shoegaze", "dream pop"];
-        gateway.GenresById["id-empty"] = [];
-        // id-gone deliberately absent from the response
+        var source = new FakeGenreSource();
+        await stores.Artists.UpsertAsync(null, "Obscure Band", Keys.NameKey("Obscure Band"), "2015-01-01T00:00:00Z", default);
 
-        var service = new GenreEnrichmentService(gateway, stores.Artists);
-        var first = await service.EnrichAsync(null, default);
-        Assert.Equal(3, first.Candidates);
-        Assert.Equal(1, first.WithGenres);
-        Assert.Equal(2, first.WithoutGenres);
+        var service = new GenreEnrichmentService(source, stores.Artists);
+        var first = await service.EnrichAsync(null, refresh: false, default);
+        Assert.Equal(1, first.Candidates);
+        Assert.Equal(1, first.WithoutGenres);
 
-        var known = await stores.Artists.GetByNameKeyAsync(Keys.NameKey("Known"), default);
-        Assert.Equal(["shoegaze", "dream pop"], known!.Genres);
-
-        // Idempotent: everyone got a watermark, so a re-run finds nothing to do.
-        var second = await service.EnrichAsync(null, default);
+        // Watermarked as no-match: a normal re-run skips it entirely.
+        var second = await service.EnrichAsync(null, refresh: false, default);
         Assert.Equal(0, second.Candidates);
-        Assert.Equal(0, second.Updated);
-        Assert.Empty(gateway.BatchSizes.Skip(1));   // no second API call was made
+        Assert.Single(source.Asked);
+
+        // The source has since learned the artist; --refresh re-checks and picks it up.
+        source.ByNameKey[Keys.NameKey("Obscure Band")] = ["obscure metal"];
+        var refreshed = await service.EnrichAsync(null, refresh: true, default);
+        Assert.Equal(1, refreshed.Candidates);
+        Assert.Equal(1, refreshed.WithGenres);
+        var artist = await stores.Artists.GetByNameKeyAsync(Keys.NameKey("Obscure Band"), default);
+        Assert.Equal(["obscure metal"], artist!.Genres);
     }
 
     [Fact]
     public async Task Enrich_RespectsMaxArtists()
     {
         var stores = new InMemoryStores();
-        var gateway = new FakeGateway();
+        var source = new FakeGenreSource();
         for (var i = 0; i < 10; i++)
-            await stores.Artists.UpsertAsync($"id-{i}", $"Artist {i}", Keys.NameKey($"Artist {i}"), "2024-01-01T00:00:00Z", default);
+            await stores.Artists.UpsertAsync(null, $"Artist {i}", Keys.NameKey($"Artist {i}"), "2024-01-01T00:00:00Z", default);
 
-        var summary = await new GenreEnrichmentService(gateway, stores.Artists).EnrichAsync(maxArtists: 4, default);
+        var summary = await new GenreEnrichmentService(source, stores.Artists).EnrichAsync(maxArtists: 4, refresh: false, default);
 
         Assert.Equal(4, summary.Candidates);
-        Assert.Equal(4, summary.Updated);
-        Assert.Equal([4], gateway.BatchSizes);
+        Assert.Equal(4, source.Asked.Count);
+    }
+
+    [Fact]
+    public async Task Enrich_KeepsPartialProgress_WhenTheSourceStartsFailing()
+    {
+        var stores = new InMemoryStores();
+        var source = new FakeGenreSource { ThrowAfter = 2 };
+        for (var i = 0; i < 5; i++)
+        {
+            await stores.Artists.UpsertAsync(null, $"Artist {i}", Keys.NameKey($"Artist {i}"), "2024-01-01T00:00:00Z", default);
+            source.ByNameKey[Keys.NameKey($"Artist {i}")] = ["genre"];
+        }
+
+        var summary = await new GenreEnrichmentService(source, stores.Artists).EnrichAsync(null, refresh: false, default);
+
+        Assert.Equal(5, summary.Candidates);
+        Assert.Equal(2, summary.Updated);   // stopped early, no exception surfaced
+        Assert.Equal(3, (await stores.Artists.GetPendingGenreEnrichmentAsync(null, false, default)).Count);
     }
 
     [Fact]

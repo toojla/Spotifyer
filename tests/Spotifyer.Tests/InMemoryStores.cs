@@ -64,10 +64,10 @@ public sealed class InMemoryArtistStore : IArtistStore
     public Task<IReadOnlyList<Artist>> GetAllAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Artist>>(_byNameKey.Select(kv => ToArtist(kv.Key, kv.Value)).ToList());
 
-    public Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, CancellationToken ct)
+    public Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, bool includeEmptyEnriched, CancellationToken ct)
     {
         var pending = _byNameKey
-            .Where(kv => !string.IsNullOrEmpty(kv.Value.SpotifyId) && kv.Value.GenresUpdatedUtc is null)
+            .Where(kv => kv.Value.GenresUpdatedUtc is null || (includeEmptyEnriched && kv.Value.Genres.Count == 0))
             .Select(kv => ToArtist(kv.Key, kv.Value));
         if (limit is int n)
             pending = pending.Take(n);

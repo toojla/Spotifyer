@@ -485,7 +485,7 @@ public static class CommandFactory
                 ["#", "Genre", "Plays", "Minutes", "Artists"],
                 r.Genres.Select((g, i) => new[] { (i + 1).ToString(), g.Genre, g.PlayCount.ToString(), g.Minutes.ToString(), g.ArtistCount.ToString() }).ToList(),
                 Footnote: $"\nCoverage: {r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}% of {r.Year}'s plays have genre data ({r.CoveredPlays}/{r.TotalPlays}). " +
-                          "Plays count toward every genre of the artist, so genres overlap. GDPR-only artists lack Spotify ids until an API play backfills them - run 'spotifyer enrich' after syncs.",
+                          "Plays count toward every genre of the artist, so genres overlap. Run 'spotifyer enrich' to grow coverage (name-matched via MusicBrainz).",
                 WarnFootnote: r.MinutesApproxWarning ? MinutesApproxNote : null,
                 EmptyMessage: "  (no genre data yet - run 'spotifyer enrich' first)")]);
             return 0;
@@ -496,32 +496,42 @@ public static class CommandFactory
     private static Command BuildEnrichCommand()
     {
         var maxOption = new Option<int?>("--max") { Description = "Cap how many artists to enrich (default: keep running server-capped rounds until done)." };
-        var command = new Command("enrich", "Fetch Spotify genres for artists that have a Spotify id but no genre data yet.");
+        var refreshOption = new Option<bool>("--refresh") { Description = "Re-check artists that previously matched no genres (one capped round per invocation)." };
+        var command = new Command("enrich", "Fetch genres from MusicBrainz for artists without genre data (matched by name; no login needed).");
         command.Options.Add(maxOption);
+        command.Options.Add(refreshOption);
         SetApiAction(command, async (pr, ct) =>
         {
-            // The server caps each run (one Spotify call per artist); without --max we loop
-            // rounds until nothing is pending.
+            // The server caps each run (MusicBrainz allows ~1 request/second, two per artist);
+            // without --max or --refresh we loop rounds until nothing is pending.
             var api = Api(pr);
             var explicitMax = pr.GetValue(maxOption);
-            var qs = explicitMax is int m ? $"?max={m}" : "";
+            var refresh = pr.GetValue(refreshOption);
+            var query = new List<string>();
+            if (explicitMax is int m) query.Add($"max={m}");
+            if (refresh) query.Add("refresh=true");
+            var qs = query.Count > 0 ? "?" + string.Join("&", query) : "";
+
             var totalUpdated = 0;
+            var totalWith = 0;
+            var totalWithout = 0;
             EnrichResponse? r;
 
             while (true)
             {
                 var response = await api.PostRawAsync($"api/enrich{qs}", new { }, ct);
-                if (response.StatusCode == HttpStatusCode.Conflict)
+                if (!response.IsSuccessStatusCode)
                 {
                     ConsoleOutput.Error(await response.Content.ReadAsStringAsync(ct));
                     return 1;
                 }
-                response.EnsureSuccessStatusCode();
                 r = await response.Content.ReadFromJsonAsync<EnrichResponse>(ct);
                 if (r is null) { ConsoleOutput.Error("No response from the API."); return 1; }
 
                 totalUpdated += r.Updated;
-                if (r.Remaining > 0 && explicitMax is null && r.Updated > 0)
+                totalWith += r.WithGenres;
+                totalWithout += r.WithoutGenres;
+                if (r.Remaining > 0 && explicitMax is null && !refresh && r.Updated > 0)
                 {
                     Console.WriteLine($"  enriched {totalUpdated} so far, {r.Remaining} to go...");
                     continue;
@@ -529,11 +539,10 @@ public static class CommandFactory
                 break;
             }
 
-            Console.WriteLine($"Updated:         {totalUpdated}  (this run - with genres: {r.WithGenres}, without: {r.WithoutGenres})");
+            Console.WriteLine($"Processed:      {totalUpdated}  (matched genres: {totalWith}, no match: {totalWithout})");
             if (r.Remaining > 0)
-                Console.WriteLine($"Still pending:   {r.Remaining}  (run 'spotifyer enrich' again)");
-            Console.WriteLine($"Genre coverage:  {r.ArtistsEnriched}/{r.ArtistsTotal} artists ({r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}%)");
-            Console.WriteLine($"With Spotify id: {r.ArtistsWithSpotifyId}/{r.ArtistsTotal}  (GDPR-only artists gain ids when an API play reconciles them)");
+                Console.WriteLine($"Still pending:  {r.Remaining}  (run 'spotifyer enrich' again)");
+            Console.WriteLine($"Genre coverage: {r.ArtistsEnriched}/{r.ArtistsTotal} artists ({r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}%)");
             return 0;
         });
         return command;

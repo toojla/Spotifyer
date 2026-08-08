@@ -80,21 +80,22 @@ Needs genre data — run `spotifyer enrich` first (see Data management).
 ```
 > spotifyer top-genres --year 2025
 Top genres in 2025 (by plays)
-# | Genre            | Plays | Minutes | Artists
---+------------------+-------+---------+--------
-1 | psychedelic soul | 2     | 7       | 1
-2 | funk             | 2     | 7       | 1
-3 | electronic       | 1     | 3       | 1
-4 | house            | 1     | 3       | 1
+#  | Genre            | Plays | Minutes | Artists
+---+------------------+-------+---------+--------
+1  | psychedelic rock | 5     | 18      | 2
+2  | surf             | 3     | 11      | 1
+3  | alternative rock | 3     | 11      | 1
+4  | blues            | 3     | 11      | 1
+5  | dub              | 3     | 11      | 1
+6  | neo-psychedelia  | 2     | 6       | 1
 
-Coverage: 100% of 2025's plays have genre data (4/4). Plays count toward every genre of the
-artist, so genres overlap. GDPR-only artists lack Spotify ids until an API play backfills
-them - run 'spotifyer enrich' after syncs.
+Coverage: 100% of 2025's plays have genre data (6/6). Plays count toward every genre of the
+artist, so genres overlap. Run 'spotifyer enrich' to grow coverage (name-matched via MusicBrainz).
 ```
 
-Two things to know: a play counts toward *every* genre of its artist (so percentages overlap
-by design), and coverage depends on how many artists have Spotify ids — old GDPR-only artists
-gain ids over time as API plays reconcile them.
+A play counts toward *every* genre of its artist (so percentages overlap by design), and
+coverage grows as `enrich` works through your backlog — it matches by name, so even your
+oldest GDPR-only artists qualify.
 
 ### `wrapped` — the year-in-review
 
@@ -247,31 +248,28 @@ Accepts the zip straight from Spotify, an extracted folder, or a single
 overlapping exports) just counts dedupes; if it fails midway, run it again. `--dry-run` parses
 and counts locally without sending anything.
 
-### `enrich` — backfill Spotify genres
+### `enrich` — backfill genres from MusicBrainz
 
-Fetches genres for artists that have a Spotify id but no genre data yet, enabling
-`top-genres` and the genre lines in `artist`. Each Spotify lookup is one API call, so the
-server processes capped rounds and the CLI loops them until nothing is pending:
-
-```
-> spotifyer enrich
-  enriched 200 so far, 143 to go...
-Updated:         143  (this run - with genres: 128, without: 15)
-Genre coverage:  310/2481 artists (12.5%)
-With Spotify id: 343/2481  (GDPR-only artists gain ids when an API play reconciles them)
-```
-
-(Numbers above are illustrative of the output shape; your counts will differ.) Requires the
-server to be logged in — otherwise:
+Fetches genres for artists that haven't been checked yet, matched by artist **name** via the
+free MusicBrainz API — no login needed, and it covers GDPR-only artists that never got a
+Spotify id. (Spotify's own genres field returns empty arrays for 2026-era apps, so
+MusicBrainz is the source.)
 
 ```
 > spotifyer enrich
-No Spotify token stored. Run 'spotifyer login' first.
+Processed:      5  (matched genres: 5, no match: 0)
+Genre coverage: 6/7 artists (85.7%)
 ```
 
-Re-running is cheap and idempotent: already-enriched artists (even those where Spotify
-returned zero genres) are skipped. Run it occasionally after syncs — new artists and newly
-reconciled GDPR artists become enrichable over time.
+Each artist costs two rate-limited requests (~2 s), so the server processes capped rounds
+(50 artists each) and the CLI loops them until nothing is pending — a multi-thousand-artist
+backlog takes hours, but you can Ctrl+C any time: progress is saved per artist and the next
+run resumes exactly where it stopped. The same applies when MusicBrainz has a busy spell
+(it 503s under load): the round keeps its partial progress and a re-run continues.
+
+Matching is deliberately conservative (a near-perfect name match is required — wrong genres
+are worse than none), so some artists end up "no match". `spotifyer enrich --refresh`
+re-checks one capped round of those later.
 
 ### `export` — everything to a local file
 

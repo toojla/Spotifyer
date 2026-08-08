@@ -231,7 +231,6 @@ public sealed class EnrichResponse
     public int Remaining { get; set; }
 
     public long ArtistsTotal { get; set; }
-    public long ArtistsWithSpotifyId { get; set; }
     public long ArtistsEnriched { get; set; }
     public double CoveragePercent { get; set; }
 }
