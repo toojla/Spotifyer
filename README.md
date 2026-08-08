@@ -92,6 +92,7 @@ The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved conf
 | `new-artists [--year] [--since-last-sync] [--limit]` | First-heard artists. |
 | `top [--year] [--by plays\|minutes] [--limit]` | Most-played artists for a year. |
 | `top-tracks [--year] [--by plays\|minutes] [--limit]` | Most-played tracks for a year. |
+| `top-genres [--year] [--by plays\|minutes] [--limit]` | Most-played genres for a year (needs `enrich`). |
 | `wrapped [--year]` | Year-in-review: totals, top artist/track, plays by month, skip rate. |
 | `artist <name>` | Deep-dive one artist: first heard, plays per year, top tracks. |
 | `compare <yearA> <yearB> [--limit]` | Two years side by side: shared, discovered, dropped artists. |
@@ -99,6 +100,7 @@ The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved conf
 | `clock [--year]` | Plays by hour of day and day of week (UTC). |
 | `history [--limit]` | Most recent plays. |
 | `milestones` | Play-count milestones, data-span facts, artist anniversaries. |
+| `enrich [--max]` | Backfill Spotify genres for artists that have a Spotify id. |
 | `export [--output] [--year]` | Download all plays to a local JSON (or `--format csv`) file. |
 | `status` | Counts, coverage, last sync, auth state. |
 | `config` | Show the resolved API URL and API key (masked) and which sources they came from. |

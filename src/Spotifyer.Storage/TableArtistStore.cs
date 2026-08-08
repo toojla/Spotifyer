@@ -68,8 +68,42 @@ public sealed class TableArtistStore(TableServiceClient service) : IArtistStore
         return rows;
     }
 
-    private static Artist ToArtist(ArtistEntity e) =>
-        new() { SpotifyId = e.SpotifyId, Name = e.Name, NameKey = e.RowKey, FirstSeenUtc = e.FirstSeenUtc };
+    public async Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, CancellationToken ct)
+    {
+        // Client-side filter: OData can't express "property missing" (GenresUpdatedUtc == null),
+        // and the artists partition is only a few thousand rows.
+        var pending = new List<Artist>();
+        await foreach (var e in _table.QueryAsync<ArtistEntity>($"PartitionKey eq '{Partition}'", cancellationToken: ct))
+        {
+            if (string.IsNullOrEmpty(e.SpotifyId) || e.GenresUpdatedUtc is not null)
+                continue;
+            pending.Add(ToArtist(e));
+            if (limit is int n && pending.Count >= n)
+                break;
+        }
+        return pending;
+    }
+
+    public async Task ApplyGenresAsync(string nameKey, IReadOnlyList<string> genres, string updatedUtc, CancellationToken ct)
+    {
+        var existing = await _table.GetEntityIfExistsAsync<ArtistEntity>(Partition, nameKey, cancellationToken: ct);
+        if (!existing.HasValue)
+            return;
+
+        var e = existing.Value!;
+        e.Genres = string.Join('|', genres);
+        e.GenresUpdatedUtc = updatedUtc;
+        await _table.UpdateEntityAsync(e, e.ETag, TableUpdateMode.Replace, ct);
+    }
+
+    private static Artist ToArtist(ArtistEntity e) => new()
+    {
+        SpotifyId = e.SpotifyId,
+        Name = e.Name,
+        NameKey = e.RowKey,
+        FirstSeenUtc = e.FirstSeenUtc,
+        Genres = string.IsNullOrEmpty(e.Genres) ? [] : [.. e.Genres.Split('|')],
+    };
 
     public async Task<long> CountAsync(CancellationToken ct)
     {

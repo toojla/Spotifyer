@@ -84,6 +84,20 @@ public sealed class AnalyticsFunctions(AnalyticsService analytics)
         return new OkObjectResult(await analytics.ClockAsync(year, ct));
     }
 
+    [Function("TopGenres")]
+    public async Task<IActionResult> TopGenres(
+        [HttpTrigger(AuthorizationLevel.Function, "get", Route = "top-genres")] HttpRequest req,
+        CancellationToken ct)
+    {
+        var year = TryInt(req.Query["year"]) ?? TimeWindow.CurrentYearUtc();
+        var by = ((string?)req.Query["by"] ?? "plays").ToLowerInvariant();
+        if (by != "plays" && by != "minutes")
+            return new BadRequestObjectResult("by must be 'plays' or 'minutes'.");
+        var limit = TryInt(req.Query["limit"]) ?? 10;
+
+        return new OkObjectResult(await analytics.TopGenresAsync(year, by == "minutes", limit, ct));
+    }
+
     [Function("History")]
     public async Task<IActionResult> History(
         [HttpTrigger(AuthorizationLevel.Function, "get", Route = "history")] HttpRequest req,

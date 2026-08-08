@@ -96,6 +96,7 @@ public sealed class AnalyticsService(IPlayStore plays, IArtistStore artists, ISt
             Name = artist.Name,
             SpotifyId = artist.SpotifyId,
             FirstSeenUtc = artist.FirstSeenUtc,
+            Genres = artist.Genres,
             TotalPlays = allPlays.Count,
             TotalMinutes = allPlays.Sum(p => p.MsPlayed ?? 0) / 60000,
             MinutesApproxWarning = allPlays.Any(p => p.Source == PlaySource.Api),
@@ -256,6 +257,55 @@ public sealed class AnalyticsService(IPlayStore plays, IArtistStore artists, ISt
             YearsOfData = yearsOfData,
             ArtistCount = s.ArtistCount,
             Anniversaries = anniversaries.OrderByDescending(x => x.Years).Take(15).ToList(),
+        };
+    }
+
+    public async Task<TopGenresResponse> TopGenresAsync(int year, bool byMinutes, int limit, CancellationToken ct)
+    {
+        var yearPlays = await plays.GetYearAsync(year, ct);
+        var artistsByKey = (await artists.GetAllAsync(ct)).ToDictionary(a => a.NameKey);
+
+        long coveredPlays = 0;
+        var byGenre = new Dictionary<string, (long Plays, long Ms, HashSet<string> Artists)>();
+
+        foreach (var artistAgg in Aggregations.ByArtist(yearPlays))
+        {
+            if (!artistsByKey.TryGetValue(artistAgg.NameKey, out var artist) || artist.Genres.Count == 0)
+                continue;
+            coveredPlays += artistAgg.PlayCount;
+            foreach (var genre in artist.Genres)
+            {
+                if (!byGenre.TryGetValue(genre, out var g))
+                    g = (0, 0, new HashSet<string>());
+                // Full credit to every genre of the artist - overlap is intended ("X% of my
+                // listening touched metal"), so percentages across genres don't sum to 100.
+                g.Plays += artistAgg.PlayCount;
+                g.Ms += artistAgg.TotalMs;
+                g.Artists.Add(artistAgg.NameKey);
+                byGenre[genre] = g;
+            }
+        }
+
+        return new TopGenresResponse
+        {
+            Year = year,
+            By = byMinutes ? "minutes" : "plays",
+            TotalPlays = yearPlays.Count,
+            CoveredPlays = coveredPlays,
+            CoveragePercent = yearPlays.Count == 0 ? 0 : Math.Round(100.0 * coveredPlays / yearPlays.Count, 1),
+            MinutesApproxWarning = byMinutes && yearPlays.Any(p => p.Source == PlaySource.Api),
+            Genres = byGenre
+                .Select(kv => new GenreRankingDto
+                {
+                    Genre = kv.Key,
+                    PlayCount = kv.Value.Plays,
+                    Minutes = kv.Value.Ms / 60000,
+                    ArtistCount = kv.Value.Artists.Count,
+                })
+                .OrderByDescending(g => byMinutes ? g.Minutes : g.PlayCount)
+                .ThenByDescending(g => byMinutes ? g.PlayCount : g.Minutes)
+                .Take(limit)
+                .ToList(),
         };
     }
 
