@@ -39,6 +39,12 @@ public sealed class SyncFunctions(
         {
             return new ObjectResult(ex.Message) { StatusCode = StatusCodes.Status409Conflict };
         }
+        catch (SpotifyAPI.Web.APIException ex)
+        {
+            logger.LogError(ex, "Spotify rejected the sync request.");
+            return new ObjectResult($"Spotify rejected the request: {ex.Message}. If this persists, the stored token may be invalid - run 'spotifyer login' again.")
+            { StatusCode = StatusCodes.Status409Conflict };
+        }
     }
 
     // Mon, Thu & Sat at 06:00 UTC (Sat splits the old Thu->Mon gap, the window most likely to
@@ -51,9 +57,13 @@ public sealed class SyncFunctions(
             var s = await RunAsync(maxPages: null, ct);
             logger.LogInformation("Scheduled sync complete: {Inserted} inserted, {Deduped} deduped.", s.Inserted, s.Deduped);
         }
-        catch (NotAuthenticatedException)
+        catch (NotAuthenticatedException ex)
         {
-            logger.LogWarning("Scheduled sync skipped: no Spotify token stored. Run 'spotifyer login' to authorize.");
+            logger.LogWarning("Scheduled sync skipped: {Reason}", ex.Message);
+        }
+        catch (SpotifyAPI.Web.APIException ex)
+        {
+            logger.LogError(ex, "Scheduled sync failed against the Spotify API - if this persists, run 'spotifyer login' again.");
         }
     }
 }

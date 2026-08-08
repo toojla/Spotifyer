@@ -72,10 +72,23 @@ public sealed class SpotifyClientFactory(ITokenStore store)
         var stored = await store.LoadAsync(ct);
         if (stored is null)
             throw new NotAuthenticatedException("No Spotify token stored. Run 'spotifyer login' first.");
+        if (string.IsNullOrEmpty(stored.Token.RefreshToken))
+            throw new NotAuthenticatedException(
+                "The stored Spotify token has no refresh token (a refresh without rotation was persisted verbatim). Run 'spotifyer login' again.");
 
         var authenticator = new PKCEAuthenticator(stored.ClientId, stored.Token);
         authenticator.TokenRefreshed += (_, refreshed) =>
-            _ = store.SaveAsync(stored.ClientId, refreshed, CancellationToken.None);
+        {
+            // Spotify may omit refresh_token when it doesn't rotate - persisting that verbatim
+            // strands us with a token that can never refresh again. Keep the old one.
+            if (string.IsNullOrEmpty(refreshed.RefreshToken))
+                refreshed.RefreshToken = stored.Token.RefreshToken;
+
+            // Synchronous on purpose: rotated refresh tokens are single-use, and a
+            // fire-and-forget save can be discarded when the Flex Consumption instance is
+            // torn down right after the response - stranding an already-consumed token.
+            store.SaveAsync(stored.ClientId, refreshed, CancellationToken.None).GetAwaiter().GetResult();
+        };
 
         var config = SpotifyClientConfig.CreateDefault().WithAuthenticator(authenticator);
         return new SpotifyClient(config);
