@@ -139,13 +139,15 @@ public class TableStorageIntegrationTests
         Assert.Null(await artists.GetByNameKeyAsync("nobody", default));
         Assert.Equal(7, (await artists.GetAllAsync(default)).Count);
 
-        // Genre enrichment: pipe-encoded round-trip + pending-set semantics.
-        var pendingBefore = await artists.GetPendingGenreEnrichmentAsync(null, default);
-        Assert.Equal("Tame Impala", Assert.Single(pendingBefore).Name);   // only artist with a SpotifyId
+        // Genre enrichment: pipe-encoded round-trip + pending-set semantics (name-based:
+        // every artist qualifies; refresh re-includes checked-but-unmatched artists).
+        Assert.Equal(7, (await artists.GetPendingGenreEnrichmentAsync(null, false, default)).Count);
         await artists.ApplyGenresAsync("tame impala", ["psychedelic rock", "neo-psychedelia"], "2026-01-01T00:00:00Z", default);
+        await artists.ApplyGenresAsync("ac%2fdc", [], "2026-01-01T00:00:00Z", default);   // checked, no match
         var tameEnriched = await artists.GetByNameKeyAsync("tame impala", default);
         Assert.Equal(["psychedelic rock", "neo-psychedelia"], tameEnriched!.Genres);
-        Assert.Empty(await artists.GetPendingGenreEnrichmentAsync(null, default));
+        Assert.Equal(5, (await artists.GetPendingGenreEnrichmentAsync(null, false, default)).Count);
+        Assert.Equal(6, (await artists.GetPendingGenreEnrichmentAsync(null, true, default)).Count);   // refresh re-includes AC/DC
 
         // Idempotency: re-ingesting the whole batch inserts nothing.
         var r2 = await ingestor.IngestBatchAsync(batch, default);

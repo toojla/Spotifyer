@@ -16,6 +16,7 @@ public class CliParsingTests
     [InlineData("top-tracks --year 2024 --by plays --limit 3")]
     [InlineData("top-genres --year 2019 --by minutes --limit 5")]
     [InlineData("enrich --max 100")]
+    [InlineData("enrich --refresh")]
     [InlineData("wrapped --year 2015")]
     [InlineData("artist \"Daft Punk\"")]
     [InlineData("compare 2019 2024 --limit 5")]

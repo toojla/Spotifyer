@@ -68,14 +68,16 @@ public sealed class TableArtistStore(TableServiceClient service) : IArtistStore
         return rows;
     }
 
-    public async Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, CancellationToken ct)
+    public async Task<IReadOnlyList<Artist>> GetPendingGenreEnrichmentAsync(int? limit, bool includeEmptyEnriched, CancellationToken ct)
     {
         // Client-side filter: OData can't express "property missing" (GenresUpdatedUtc == null),
         // and the artists partition is only a few thousand rows.
         var pending = new List<Artist>();
         await foreach (var e in _table.QueryAsync<ArtistEntity>($"PartitionKey eq '{Partition}'", cancellationToken: ct))
         {
-            if (string.IsNullOrEmpty(e.SpotifyId) || e.GenresUpdatedUtc is not null)
+            var neverEnriched = e.GenresUpdatedUtc is null;
+            var emptyEnriched = includeEmptyEnriched && string.IsNullOrEmpty(e.Genres);
+            if (!neverEnriched && !emptyEnriched)
                 continue;
             pending.Add(ToArtist(e));
             if (limit is int n && pending.Count >= n)
