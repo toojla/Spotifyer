@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spotifyer report</title>
+<style>
+  /* Palette roles (light), dark swapped via prefers-color-scheme. */
+  :root {
+    color-scheme: light;
+    --page:        #f9f9f7;
+    --surface:     #fcfcfb;
+    --ink:         #0b0b0b;
+    --ink-2:       #52514e;
+    --muted:       #898781;
+    --grid:        #e1e0d9;
+    --baseline:    #c3c2b7;
+    --accent:      #2a78d6;
+    --accent-soft: #cde2fb;
+    --border:      rgba(11,11,11,0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page:        #0d0d0d;
+      --surface:     #1a1a19;
+      --ink:         #ffffff;
+      --ink-2:       #c3c2b7;
+      --muted:       #898781;
+      --grid:        #2c2c2a;
+      --baseline:    #383835;
+      --accent:      #3987e5;
+      --accent-soft: #184f95;
+      --border:      rgba(255,255,255,0.10);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.45;
+    padding: 32px 16px 64px;
+  }
+  main { max-width: 880px; margin: 0 auto; display: grid; gap: 16px; }
+  header { padding: 8px 4px 12px; }
+  header h1 { font-size: 28px; font-weight: 650; }
+  header p { color: var(--ink-2); font-size: 14px; margin-top: 2px; }
+  .hero { font-size: 56px; font-weight: 650; letter-spacing: -0.02em; }
+  .hero-unit { font-size: 20px; color: var(--ink-2); font-weight: 500; }
+  section.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px 22px;
+  }
+  section.card > h2 { font-size: 15px; font-weight: 650; margin-bottom: 2px; }
+  section.card > p.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 26px; font-weight: 650; margin-top: 2px; }
+  .tile .note  { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  @media (min-width: 720px) { .grid-2 { grid-template-columns: 1fr 1fr; } }
+
+  /* Horizontal bar lists (single-series magnitude: length carries value, one hue). */
+  table.bars { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table.bars td { padding: 4px 8px 4px 0; vertical-align: middle; }
+  table.bars td.rank { color: var(--muted); width: 24px; font-variant-numeric: tabular-nums; }
+  table.bars td.name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.bars td.val  { color: var(--ink-2); text-align: right; width: 64px; font-variant-numeric: tabular-nums; }
+  table.bars td.bar  { width: 42%; }
+  .bar-track { height: 14px; position: relative; }
+  .bar-fill  { height: 14px; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+
+  svg text { font-family: inherit; }
+  .axis-label { fill: var(--muted); font-size: 11px; }
+  .cap-label  { fill: var(--ink-2); font-size: 11px; }
+  .gridline   { stroke: var(--grid); stroke-width: 1; }
+  .baseline   { stroke: var(--baseline); stroke-width: 1; }
+  .col        { fill: var(--accent); }
+
+  #tooltip {
+    position: fixed; pointer-events: none; display: none; z-index: 10;
+    background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+    padding: 6px 9px; font-size: 12.5px; white-space: nowrap;
+  }
+  #tooltip .t-val { font-weight: 650; }
+  footer { color: var(--muted); font-size: 12px; padding: 4px; }
+  ul.plain { list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
+  ul.plain .years { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="tooltip"></div>
+<script>
+window.__DATA__ = /*__SPOTIFYER_DATA__*/null;
+</script>
+<script>
+(function () {
+  "use strict";
+  const d = window.__DATA__;
+  const app = document.getElementById("app");
+  if (!d) { app.textContent = "No data embedded in this report."; return; }
+
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+  const fmt = n => (n ?? 0).toLocaleString("en-US");
+
+  // ---------- shared tooltip ----------
+  const tip = document.getElementById("tooltip");
+  function bindTips(root) {
+    root.querySelectorAll("[data-tip]").forEach(el => {
+      el.addEventListener("mousemove", e => {
+        tip.innerHTML = el.dataset.tip;
+        tip.style.display = "block";
+        tip.style.left = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
+        tip.style.top = (e.clientY + 14) + "px";
+      });
+      el.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+    });
+  }
+
+  function el(tag, attrs, html) {
+    const node = document.createElement(tag);
+    for (const k in (attrs || {})) node.setAttribute(k, attrs[k]);
+    if (html !== undefined) node.innerHTML = html;
+    return node;
+  }
+  const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+  // ---------- column chart (SVG): single series, hover per column ----------
+  function columnChart(labels, values, tipWord) {
+    const W = 800, H = 180, padL = 8, padR = 8, padT = 22, padB = 22;
+    const innerW = W - padL - padR, innerH = H - padT - padB;
+    const max = Math.max(1, ...values);
+    const band = innerW / labels.length;
+    const colW = Math.min(24, band * 0.7);
+    const maxIdx = values.indexOf(Math.max(...values));
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" style="width:100%;height:auto;display:block">`;
+    s += `<line class="baseline" x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}"/>`;
+    values.forEach((v, i) => {
+      const h = Math.round((v / max) * innerH);
+      const x = padL + i * band + (band - colW) / 2;
+      const y = H - padB - h;
+      const r = Math.min(4, h);   // rounded data-end, square baseline
+      s += `<path class="col" data-tip="${esc(labels[i])}: <span class='t-val'>${fmt(v)}</span> ${tipWord}"
+            d="M${x},${H - padB} v${-(h - r)} q0,${-r} ${r},${-r} h${colW - 2 * r} q${r},0 ${r},${r} v${h - r} z"/>`;
+      if (i === maxIdx && v > 0)
+        s += `<text class="cap-label" x="${x + colW / 2}" y="${y - 6}" text-anchor="middle">${fmt(v)}</text>`;
+      s += `<text class="axis-label" x="${x + colW / 2}" y="${H - padB + 15}" text-anchor="middle">${esc(labels[i])}</text>`;
+    });
+    s += "</svg>";
+    return s;
+  }
+
+  // ---------- horizontal bar list ----------
+  function barList(rows) {
+    // rows: [{name, value, tip}]
+    const max = Math.max(1, ...rows.map(r => r.value));
+    let s = `<table class="bars">`;
+    rows.forEach((r, i) => {
+      s += `<tr data-tip="${esc(r.tip)}">
+        <td class="rank">${i + 1}</td>
+        <td class="name">${esc(r.name)}</td>
+        <td class="bar"><div class="bar-track"><div class="bar-fill" style="width:${Math.max(1, Math.round(r.value / max * 100))}%"></div></div></td>
+        <td class="val">${fmt(r.value)}</td></tr>`;
+    });
+    return s + "</table>";
+  }
+
+  // ---------- header + hero ----------
+  const w = d.wrapped;
+  app.appendChild(el("header", {}, `
+    <h1>Spotifyer &mdash; ${d.year} in music</h1>
+    <p>Generated ${esc(d.generatedAtUtc)} &middot; years are UTC &middot; ${w.minutesApproxWarning ? "minutes for API-sourced plays are approximate (track duration, not listened time)" : "minutes are exact (GDPR-sourced)"}</p>
+  `));
+
+  // ---------- stat tiles ----------
+  const skipTile = w.skipRatePercent !== null && w.skipRatePercent !== undefined
+    ? `<div class="tile"><div class="label">Skip rate</div><div class="value">${w.skipRatePercent}%</div><div class="note">of ${fmt(w.skipEligiblePlays)} GDPR plays</div></div>` : "";
+  app.appendChild(el("section", { class: "card" }, `
+    <div class="tiles">
+      <div class="tile"><div class="label">Plays</div><div class="hero">${fmt(w.totalPlays)}</div></div>
+      <div class="tile"><div class="label">Minutes</div><div class="value">${fmt(w.totalMinutes)}</div><div class="note">&asymp; ${fmt(Math.round(w.totalMinutes / 60))} hours</div></div>
+      <div class="tile"><div class="label">Artists</div><div class="value">${fmt(w.distinctArtists)}</div><div class="note">${fmt(w.newArtistCount)} heard for the first time</div></div>
+      <div class="tile"><div class="label">Tracks</div><div class="value">${fmt(w.distinctTracks)}</div></div>
+      ${skipTile}
+    </div>
+  `));
+
+  // ---------- plays by month ----------
+  app.appendChild(el("section", { class: "card" },
+    `<h2>Plays by month</h2><p class="sub">UTC calendar months</p>` + columnChart(MONTHS, w.playsByMonth, "plays")));
+
+  // ---------- top artists / tracks ----------
+  const ta = d.topArtists.artists.map(a => ({ name: a.name, value: a.playCount, tip: `${esc(a.name)} &middot; <span class='t-val'>${fmt(a.playCount)}</span> plays &middot; ${fmt(a.minutes)} min` }));
+  const tt = d.topTracks.tracks.map(t => ({ name: `${t.track} — ${t.artist}`, value: t.playCount, tip: `${esc(t.track)} &middot; <span class='t-val'>${fmt(t.playCount)}</span> plays &middot; ${fmt(t.minutes)} min` }));
+  const two = el("div", { class: "grid-2" });
+  two.appendChild(el("section", { class: "card" }, `<h2>Top artists</h2><p class="sub">by plays</p>` + barList(ta)));
+  two.appendChild(el("section", { class: "card" }, `<h2>Top tracks</h2><p class="sub">by plays</p>` + barList(tt)));
+  app.appendChild(two);
+
+  // ---------- top genres ----------
+  const tg = d.topGenres;
+  if (tg && tg.genres.length > 0) {
+    const rows = tg.genres.map(g => ({ name: g.genre, value: g.playCount, tip: `${esc(g.genre)} &middot; <span class='t-val'>${fmt(g.playCount)}</span> plays &middot; ${fmt(g.artistCount)} artist(s)` }));
+    app.appendChild(el("section", { class: "card" },
+      `<h2>Top genres</h2><p class="sub">plays count toward every genre of the artist, so genres overlap &middot; ` +
+      `coverage: ${tg.coveragePercent}% of plays (${fmt(tg.coveredPlays)}/${fmt(tg.totalPlays)}) have genre data</p>` + barList(rows)));
+  }
+
+  // ---------- listening clock ----------
+  const clock = el("div", { class: "grid-2" });
+  clock.appendChild(el("section", { class: "card" },
+    `<h2>By hour of day</h2><p class="sub">UTC; GDPR timestamps mark end-of-play</p>` +
+    columnChart(d.clock.byHour.map((_, h) => String(h).padStart(2, "0")), d.clock.byHour, "plays")));
+  clock.appendChild(el("section", { class: "card" },
+    `<h2>By day of week</h2><p class="sub">UTC</p>` + columnChart(DAYS, d.clock.byDayOfWeek, "plays")));
+  app.appendChild(clock);
+
+  // ---------- milestones ----------
+  const m = d.milestones;
+  const anniversaries = (m.anniversaries || []).slice(0, 8).map(a =>
+    `<li><span class="years">${a.years} years since</span> ${esc(a.name)}</li>`).join("");
+  app.appendChild(el("section", { class: "card" }, `
+    <h2>All-time</h2><p class="sub">across ${m.yearsOfData} years of data</p>
+    <div class="tiles">
+      <div class="tile"><div class="label">Total plays</div><div class="value">${fmt(m.playCount)}</div>
+        <div class="note">${m.nextMilestone ? fmt(m.playsToNextMilestone) + " to " + fmt(m.nextMilestone) : ""}</div></div>
+      <div class="tile"><div class="label">Artists</div><div class="value">${fmt(m.artistCount)}</div></div>
+      <div class="tile"><div class="label">First play</div><div class="value" style="font-size:18px">${esc((m.earliestPlayUtc || "").slice(0, 10))}</div></div>
+    </div>
+    ${anniversaries ? `<h2 style="margin-top:16px">Anniversaries this week</h2><ul class="plain">${anniversaries}</ul>` : ""}
+  `));
+
+  app.appendChild(el("footer", {}, "Generated locally by the spotifyer CLI &mdash; self-contained file, no external requests."));
+  bindTips(document);
+})();
+</script>
+</body>
+</html>

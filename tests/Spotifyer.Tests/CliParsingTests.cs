@@ -25,6 +25,7 @@ public class CliParsingTests
     [InlineData("milestones")]
     [InlineData("export --year 2024 --output out.json")]
     [InlineData("export --format csv")]
+    [InlineData("report --year 2025 --output wrapped.html")]
     [InlineData("import samples --dry-run")]
     [InlineData("config set-key abc123")]
     public void Command_ParsesWithoutErrors(string commandLine)

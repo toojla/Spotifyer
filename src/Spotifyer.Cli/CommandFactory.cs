@@ -67,6 +67,7 @@ public static class CommandFactory
         root.Subcommands.Add(BuildHistoryCommand());
         root.Subcommands.Add(BuildMilestonesCommand());
         root.Subcommands.Add(BuildExportCommand());
+        root.Subcommands.Add(BuildReportCommand());
         root.Subcommands.Add(BuildStatusCommand());
         root.Subcommands.Add(BuildConfigCommand());
         return root;
@@ -896,6 +897,28 @@ public static class CommandFactory
             }
 
             Console.WriteLine($"Wrote {all.Count} plays to {path}");
+            return 0;
+        });
+        return command;
+    }
+
+    private static Command BuildReportCommand()
+    {
+        var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
+        var outputOption = new Option<string?>("--output") { Description = "Output file. Defaults to spotifyer-report-<year>.html." };
+        var command = new Command("report", "Generate a self-contained HTML year-in-review (charts, offline, shareable).");
+        command.Options.Add(yearOption);
+        command.Options.Add(outputOption);
+        SetApiAction(command, async (pr, ct) =>
+        {
+            var year = pr.GetValue(yearOption) ?? TimeWindow.CurrentYearUtc();
+            Console.WriteLine($"Fetching {year} analytics ...");
+            var data = await Report.ReportBuilder.FetchAsync(Api(pr), year, ct);
+
+            var path = pr.GetValue(outputOption) ?? $"spotifyer-report-{year}.html";
+            await File.WriteAllTextAsync(path, Report.ReportBuilder.Build(data), ct);
+            Console.WriteLine($"Wrote {path}  ({data.Wrapped.TotalPlays} plays, {data.TopArtists.Artists.Count} top artists, {data.TopGenres.Genres.Count} genres)");
+            Console.WriteLine("Open it in any browser - the file is fully self-contained.");
             return 0;
         });
         return command;

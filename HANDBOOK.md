@@ -318,6 +318,25 @@ Jan,1
 ...
 ```
 
+## Report
+
+### `report` — a shareable year-in-review page
+
+```
+> spotifyer report --year 2025
+Fetching 2025 analytics ...
+Wrote spotifyer-report-2025.html  (4 plays, 3 top artists, 4 genres)
+Open it in any browser - the file is fully self-contained.
+```
+
+One HTML file, no external requests, works offline, light/dark follows your OS. Sections:
+hero play count + stat tiles (minutes, artists incl. new-this-year, tracks, skip rate), plays
+by month, top artists and tracks, top genres (with the coverage note), the listening clock
+(hour + weekday), and all-time milestones with this week's artist anniversaries. Hover any
+bar for exact numbers. Run `spotifyer enrich` first if the genre section is missing.
+
+`--output <file>` names the file (default `spotifyer-report-<year>.html`).
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |
