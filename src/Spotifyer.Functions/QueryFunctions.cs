@@ -24,6 +24,11 @@ public sealed class QueryFunctions(
         var sync = await syncState.GetAsync(ct);
         var token = await tokens.LoadAsync(ct);
 
+        // One artists-partition scan (a few thousand rows) for enrichment progress -
+        // the play counters stay O(1) via the stats entity.
+        var allArtists = await artists.GetAllAsync(ct);
+        var checkedArtists = allArtists.Count(a => a.GenresUpdatedUtc is not null);
+
         return new OkObjectResult(new StatusResponse
         {
             ArtistCount = stats1.ArtistCount,
@@ -37,6 +42,9 @@ public sealed class QueryFunctions(
             LastAfterMs = sync?.LastAfterMs,
             LoggedIn = token is not null,
             TokenExpired = token?.Token.IsExpired ?? false,
+            GenreMatchedArtists = allArtists.Count(a => a.Genres.Count > 0),
+            GenreCheckedArtists = checkedArtists,
+            GenrePendingArtists = allArtists.Count - checkedArtists,
         });
     }
 

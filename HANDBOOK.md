@@ -32,10 +32,14 @@ Artists:        5
 Plays:          8  (api: 0, gdpr: 8)
 Coverage:       2024-02-10T08:00:00Z  ->  2025-07-04T22:10:00Z
 Last sync:      never
+Genres:         3 artists matched  (3 checked, 2 pending - run 'spotifyer enrich')
 Auth:           not logged in (run 'spotifyer login')
 
 Note: years are computed in UTC.
 ```
+
+The `Genres` line is the enrichment progress tracker: *checked* counts artists already looked
+up (matched or not), *pending* is what `spotifyer enrich` still has to work through.
 
 ### `sync` — pull recently-played right now
 
@@ -262,10 +266,12 @@ Genre coverage: 6/7 artists (85.7%)
 ```
 
 Each artist costs two rate-limited requests (~2 s), so the server processes capped rounds
-(50 artists each) and the CLI loops them until nothing is pending — a multi-thousand-artist
-backlog takes hours, but you can Ctrl+C any time: progress is saved per artist and the next
-run resumes exactly where it stopped. The same applies when MusicBrainz has a busy spell
-(it 503s under load): the round keeps its partial progress and a re-run continues.
+(50 artists ≈ 2 minutes each — expect the CLI to sit quietly that long between progress
+lines) and the CLI loops them until nothing is pending. A multi-thousand-artist backlog
+takes hours, but you can Ctrl+C any time: progress is saved per artist and the next run
+resumes exactly where it stopped. The same applies when MusicBrainz has a busy spell (it
+503s under load): the round keeps its partial progress and a re-run continues. Check overall
+progress anytime with the `Genres:` line in `spotifyer status`.
 
 Matching is deliberately conservative (a near-perfect name match is required — wrong genres
 are worse than none), so some artists end up "no match". `spotifyer enrich --refresh`

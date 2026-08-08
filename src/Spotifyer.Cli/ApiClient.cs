@@ -9,7 +9,13 @@ public sealed class ApiClient
 
     public ApiClient(string baseUrl, string? functionKey)
     {
-        _http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/") };
+        _http = new HttpClient
+        {
+            BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+            // Long-running calls (an enrich round is ~2 minutes of rate-limited MusicBrainz
+            // crawling) exceed HttpClient's default 100s; Azure's own cap is ~230s.
+            Timeout = TimeSpan.FromMinutes(5),
+        };
         if (!string.IsNullOrEmpty(functionKey))
             _http.DefaultRequestHeaders.Add("x-functions-key", functionKey);
     }

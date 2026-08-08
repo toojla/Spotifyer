@@ -26,6 +26,7 @@ public sealed class InMemoryArtistStore : IArtistStore
         NameKey = nameKey,
         FirstSeenUtc = row.FirstSeenUtc,
         Genres = [.. row.Genres],
+        GenresUpdatedUtc = row.GenresUpdatedUtc,
     };
 
     public Task<bool> UpsertAsync(string? spotifyId, string name, string nameKey, string playedAtUtc, CancellationToken ct)
