@@ -12,7 +12,7 @@ Azure subscription, plus the runbook for the GitHub Actions workflow
 | Storage account | `stspotifyerprod<hash>` | Standard_LRS; hosts both `AzureWebJobsStorage` and the app's tables; **shared keys disabled** — all access is identity-based |
 | Flex Consumption plan | `plan-spotifyer-prod` | FC1, Linux |
 | Function app | `func-spotifyer-prod-<hash>` | dotnet-isolated 10.0, system-assigned identity |
-| Log Analytics + App Insights | `log-spotifyer-prod` / `appi-spotifyer-prod` | **Off by default** (`enableApplicationInsights=false`); flip the param and redeploy to enable |
+| Log Analytics + App Insights | `log-spotifyer-prod` / `appi-spotifyer-prod` | **On in prod** (`enableApplicationInsights=true` in `main.bicepparam`); 30-day retention, 1 GB/day ingestion cap as a cost guardrail |
 
 Identity model: the function app's system-assigned identity gets *Storage Blob
 Data Owner* (host storage + deployment package) and *Storage Table Data
@@ -112,6 +112,24 @@ spotifyer login                  # PKCE stays local; forwards the token so the s
 Do the `spotifyer login` promptly: the twice-weekly sync timer (Mon & Thu
 06:00 UTC) can't run without a token, and Spotify's recently-played API only
 retains ~50 plays.
+
+## Querying telemetry
+
+Application Insights auto-collects HTTP requests, timer executions, Table Storage
+dependencies, and ILogger traces (OpenTelemetry → Azure Monitor exporter, gated on
+`APPLICATIONINSIGHTS_CONNECTION_STRING` in the Functions `Program.cs`).
+
+```powershell
+# Recent requests
+az monitor app-insights query --app appi-spotifyer-prod -g rg-spotifyer-prod `
+  --analytics-query "requests | order by timestamp desc | take 20"
+
+# Did the sync timer run, and what did it log?
+az monitor app-insights query --app appi-spotifyer-prod -g rg-spotifyer-prod `
+  --analytics-query "traces | where timestamp > ago(7d) | where message contains 'sync' | order by timestamp desc"
+```
+
+Live view: portal → `appi-spotifyer-prod` → Live metrics (hit `/api/status` and watch).
 
 ## Verification checklist
 

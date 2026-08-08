@@ -62,6 +62,11 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = if
   properties: {
     sku: { name: 'PerGB2018' }
     retentionInDays: 30
+    // Cost guardrail: personal-scale telemetry uses a fraction of this, but the
+    // cap makes a runaway-ingestion bill impossible.
+    workspaceCapping: {
+      dailyQuotaGb: 1
+    }
   }
 }
 
