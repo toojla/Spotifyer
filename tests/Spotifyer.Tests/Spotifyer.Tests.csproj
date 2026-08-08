@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Spotifyer.Cli\Spotifyer.Cli.csproj" />
     <ProjectReference Include="..\..\src\Spotifyer.Core\Spotifyer.Core.csproj" />
     <ProjectReference Include="..\..\src\Spotifyer.Storage\Spotifyer.Storage.csproj" />
   </ItemGroup>

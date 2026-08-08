@@ -41,9 +41,10 @@ public sealed class SyncFunctions(
         }
     }
 
-    // Mon & Thu at 06:00 UTC. Six-field NCRONTAB: {sec} {min} {hour} {day} {month} {day-of-week}.
+    // Mon, Thu & Sat at 06:00 UTC (Sat splits the old Thu->Mon gap, the window most likely to
+    // overflow Spotify's ~50-play buffer). Six-field NCRONTAB: {sec} {min} {hour} {day} {month} {day-of-week}.
     [Function("SyncTimer")]
-    public async Task SyncTimer([TimerTrigger("0 0 6 * * 1,4")] TimerInfo timer, CancellationToken ct)
+    public async Task SyncTimer([TimerTrigger("0 0 6 * * 1,4,6")] TimerInfo timer, CancellationToken ct)
     {
         try
         {

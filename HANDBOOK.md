@@ -1,0 +1,280 @@
+# Spotifyer handbook
+
+A task-oriented guide to every CLI command: what it answers, handy invocations, and what the
+output looks like. All sample outputs below are **real captured runs** against the synthetic
+sample dataset (`samples/Streaming_History_Audio_sample.json` — 8 plays, 5 artists, 2024–2025);
+your numbers will be bigger. Setup and architecture live in [README.md](README.md); deployment
+in [iac/README.md](iac/README.md).
+
+Reading the output: **"minutes approximate"** means API-sourced plays count full track duration
+(the API doesn't report listened time); GDPR-imported plays are exact. **Years and hours are
+UTC** everywhere.
+
+## Set up once
+
+```powershell
+spotifyer config set-url https://<your-function>.azurewebsites.net
+spotifyer config set-key (az functionapp keys list -g rg-spotifyer-prod -n <your-function> --query "functionKeys.default" -o tsv)
+spotifyer login --client-id <SPOTIFY_CLIENT_ID>   # browser PKCE; token is stored server-side
+```
+
+`spotifyer config` shows what's saved (the key is printed masked). Config lives in
+`%APPDATA%\Spotifyer\config.json`. Overrides: `--api-url` flag > `$SPOTIFYER_API_URL` > saved;
+key: `$SPOTIFYER_API_KEY` > saved.
+
+## Daily use
+
+### `status` — is everything alive, what's in the store?
+
+```
+> spotifyer status
+Artists:        5
+Plays:          8  (api: 0, gdpr: 8)
+Coverage:       2024-02-10T08:00:00Z  ->  2025-07-04T22:10:00Z
+Last sync:      never
+Auth:           not logged in (run 'spotifyer login')
+
+Note: years are computed in UTC.
+```
+
+### `sync` — pull recently-played right now
+
+The timer does this Mon/Thu/Sat 06:00 UTC anyway; run it manually after a listening binge
+(Spotify only retains your ~50 most recent plays).
+
+### `history` — the last things you played
+
+```
+> spotifyer history --limit 5
+When (UTC)       | Artist           | Track                         | Min | Source
+-----------------+------------------+-------------------------------+-----+-------
+2025-07-04 22:10 | Fred again..     | Delilah (pull me out of this) | 3   | gdpr
+2025-03-03 18:49 | Khruangbin       | August 10                     | 3   | gdpr
+2025-03-03 18:45 | Khruangbin       | Maria Tambien                 | 4   | gdpr
+2025-01-15 09:30 | Tame Impala      | The Less I Know the Better    | 3   | gdpr
+2024-11-01 12:00 | Boards of Canada | Roygbiv                       | 2   | gdpr
+```
+
+## Analytics
+
+### `top` / `top-tracks` — most-played artists or tracks for a year
+
+```
+> spotifyer top-tracks --year 2025
+Top tracks in 2025 (by plays)
+# | Track                         | Artist       | Plays | Minutes
+--+-------------------------------+--------------+-------+--------
+1 | Maria Tambien                 | Khruangbin   | 1     | 4
+2 | Delilah (pull me out of this) | Fred again.. | 1     | 3
+3 | The Less I Know the Better    | Tame Impala  | 1     | 3
+4 | August 10                     | Khruangbin   | 1     | 3
+```
+
+Handy: `spotifyer top --year 2015 --by minutes --limit 25`. When ranking by minutes with API
+plays in the mix, a note reminds you minutes are approximate for those.
+
+### `wrapped` — the year-in-review
+
+```
+> spotifyer wrapped --year 2025
+Wrapped 2025
+Total plays:      4
+Total minutes:    14
+Distinct artists: 3  (new this year: 2)
+Distinct tracks:  4
+Top artist:       Khruangbin  (2 plays, 7 min)
+Top track:        Maria Tambien - Khruangbin  (1 plays)
+Sources:          api 0, gdpr 4
+Skip rate:        0% (of 4 GDPR plays; API plays carry no listened-time)
+
+Month | Plays |
+------+-------+-------------------------------
+Jan   | 1     | ###############
+Feb   | 0     |
+Mar   | 2     | ##############################
+...
+```
+
+Skip rate counts GDPR plays under 30 seconds; a year with only API plays shows `n/a` (the API
+doesn't report listened time, so skips are unknowable there).
+
+### `artist` — deep-dive one artist across all years
+
+```
+> spotifyer artist "Tame Impala"
+Tame Impala
+First heard:   2024-05-21
+Spotify id:    (none - GDPR only so far)
+Total plays:   2
+Total minutes: 11
+
+Year | Plays | Minutes |
+-----+-------+---------+-------------------------------
+2024 | 1     | 7       | ##############################
+2025 | 1     | 3       | ##############################
+
+Top tracks
+# | Track                      | Plays | Minutes
+--+----------------------------+-------+--------
+1 | Let It Happen              | 1     | 7
+2 | The Less I Know the Better | 1     | 3
+```
+
+Names match case-insensitively with collapsed whitespace ("daft   PUNK" finds Daft Punk).
+Unknown artist → a friendly error and exit code 1.
+
+### `compare` — two years side by side
+
+```
+> spotifyer compare 2024 2025
+Compare 2024 vs 2025
+Plays:            4 -> 4  (+0%)
+Minutes:          19 -> 14  (-26.3%)
+Distinct artists: 3 -> 3  (shared: 1)
+
+New in 2025
+# | Artist       | Plays | Minutes
+--+--------------+-------+--------
+1 | Khruangbin   | 2     | 7
+2 | Fred again.. | 1     | 3
+
+Dropped from 2024
+# | Artist           | Plays | Minutes
+--+------------------+-------+--------
+1 | Daft Punk        | 2     | 8
+2 | Boards of Canada | 1     | 2
+
+Shared
+# | Artist      | Plays | Minutes
+--+-------------+-------+--------
+1 | Tame Impala | 1     | 3
+```
+
+### `forgotten` — rediscovery candidates
+
+Artists that peaked at ≥ `--min-plays` in some year and have zero plays in the last 12 months:
+
+```
+> spotifyer forgotten --min-plays 1
+Forgotten favorites (>=1 plays in a year, nothing since 2025-08-07)
+# | Artist           | Peak year | Peak plays | Total plays | Last played
+--+------------------+-----------+------------+-------------+------------
+1 | Daft Punk        | 2024      | 2          | 2           | 2024-02-10
+2 | Khruangbin       | 2025      | 2          | 2           | 2025-03-03
+...
+```
+
+With real data the default `--min-plays 25` keeps this to genuine former favorites.
+
+### `clock` — when do you listen?
+
+```
+> spotifyer clock --year 2024
+Listening clock 2024  (4 plays)
+
+Hour | Plays |
+-----+-------+-------------------------------
+00   | 0     |
+...
+08   | 2     | ##############################
+...
+
+Day | Plays |
+----+-------+---...
+Mon | 1     | ...
+```
+
+Hours are UTC (subtract/add your offset), and GDPR timestamps mark *end* of play, so hours are
+approximate.
+
+### `milestones` — round numbers and anniversaries
+
+```
+> spotifyer milestones
+Total plays:   8
+Next up:       1,000  (992 plays to go)
+Data span:     1.4 years  (2024-02-10 -> 2025-07-04)
+Artists:       5
+
+Anniversaries (within a week)
+  (none this week)
+```
+
+Anniversaries list artists whose first-heard date falls within ±7 days of today, e.g.
+"AnniversaryBand — 11 years".
+
+## Data management
+
+### `import` — load a Spotify GDPR export
+
+```
+> spotifyer import "C:\path\to\my_spotify_data.zip"
+Importing C:\path\to\my_spotify_data.zip ...
+Files processed:   1
+Records read:      11
+Skipped podcasts:  1
+Skipped no-artist: 1
+Inserted plays:    8
+Deduped plays:     1
+```
+
+Accepts the zip straight from Spotify, an extracted folder, or a single
+`Streaming_History_Audio_*.json`. Fully idempotent — re-running an import (or importing
+overlapping exports) just counts dedupes; if it fails midway, run it again. `--dry-run` parses
+and counts locally without sending anything.
+
+### `export` — everything to a local file
+
+```
+> spotifyer export
+  2024: 4 plays
+  2025: 4 plays
+Wrote 8 plays to spotifyer-export-20260807.json
+```
+
+`--format csv` writes CSV instead (Excel-ready); `--year 2024` limits to one year; `--output`
+names the file. Doubles as a backup that's independent of Spotify's GDPR process.
+
+## Output formats
+
+Every query command takes `--format table|json|csv` (default `table`).
+
+```
+> spotifyer top --year 2025 --limit 2 --format json
+{
+  "year": 2025,
+  "by": "plays",
+  "minutesApproxWarning": false,
+  "artists": [
+    { "name": "Khruangbin", "playCount": 2, "minutes": 7, "apiPlayCount": 0 },
+    ...
+  ]
+}
+```
+
+`json` is the raw API response (pipe to `jq`); `csv` is plain rows — multi-section commands
+like `wrapped` separate sections with a blank line and a `# Section name` comment row:
+
+```
+> spotifyer wrapped --year 2025 --format csv
+# Wrapped 2025
+Metric,Value
+TotalPlays,4
+...
+
+# Plays by month
+Month,Plays
+Jan,1
+...
+```
+
+## Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `403 (Site Disabled)` | The function app is stopped: `az functionapp start -g rg-spotifyer-prod -n <app>` |
+| `401 (Unauthorized)` | Key missing or wrong: `spotifyer config` shows what's in effect; re-run `config set-key` (keys can be rotated in Azure anytime) |
+| `Could not reach the Spotifyer API` | Wrong URL or nothing listening — `spotifyer config` shows the resolved URL and its source; locally, is `func start`/Aspire running? |
+| `No artist matching '...'` | Spelling — check `spotifyer top --year <y>` for the exact name |
+| Sync inserts 0 plays | Normal if nothing was played since the cursor; `status` shows the last-sync time |
+| Import seems stuck | Big exports take a while (batches of 500 plays); interrupting is safe — re-run to resume |

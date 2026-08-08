@@ -53,11 +53,11 @@ Table names in `Storage/TableNames`: `plays`, `artists`, `syncstate`, `tokens`, 
 - `plays`: PartitionKey = UTC year, RowKey = natural key. **Inserts dedup via a caught 409** (`AddEntityAsync` → `RequestFailedException.Status == 409` ⇒ "already present").
 - `artists`: single `"artist"` partition, RowKey = name key.
 - `meta/stats`: one entity holding O(1) aggregate counters (`status` reads this instead of scanning).
-- `top` has **no server-side aggregation** — it scans one year-partition and groups in memory (fine at personal scale).
+- `top` has **no server-side aggregation** — it scans one year-partition and groups in memory (fine at personal scale). The same pattern powers all of `Core/Analytics/`: `AnalyticsService` loads year lists via `IPlayStore.GetYearAsync` and delegates the math to the pure functions in `Aggregations` — full-year (and, for `artist`/`forgotten`, full-history) in-memory scans are the sanctioned approach; do not add caches, new tables, or aggregation pipelines for reads. Track identity for `top-tracks` is a **query-time** key (`Aggregations.TrackKey`), deliberately not part of `Keys.cs`.
 
 ### Auth flow
 
-OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Recently-played retains only ~50 plays, so the twice-weekly `SyncTimer` (`0 0 6 * * 1,4` = Mon & Thu 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
+OAuth2 **PKCE login runs in the CLI** (it has a browser; `Auth/AuthService.cs` → `SpotifyLoginFlow`), then forwards the token to `POST /api/auth/token`. The **Function owns the token** (in the `tokens` table) and refreshes it headlessly via `SpotifyClientFactory` + `PKCEAuthenticator.TokenRefreshed`, writing the rotated token back. Recently-played retains only ~50 plays, so the thrice-weekly `SyncTimer` (`0 0 6 * * 1,4,6` = Mon, Thu & Sat 06:00 UTC) is forward-only incremental capture — it cannot backfill; GDPR import is the only way to get historical years.
 
 ### Deployment (`iac/`)
 

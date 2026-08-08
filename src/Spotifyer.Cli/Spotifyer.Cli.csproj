@@ -20,7 +20,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>spotifyer</ToolCommandName>
     <PackageId>Spotifyer.Cli</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>Thin CLI client for the Spotifyer Function API.</Description>
     <PackageOutputPath>$(MSBuildProjectDirectory)/nupkg</PackageOutputPath>
   </PropertyGroup>

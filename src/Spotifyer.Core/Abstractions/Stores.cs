@@ -42,6 +42,12 @@ public interface IArtistStore
     Task<IReadOnlyList<Artist>> FirstSeenBetweenAsync(string fromUtc, string? toUtc, int? limit, CancellationToken ct);
 
     Task<long> CountAsync(CancellationToken ct);
+
+    /// <summary>Point-read one artist by its normalized name key; null when unknown.</summary>
+    Task<Artist?> GetByNameKeyAsync(string nameKey, CancellationToken ct);
+
+    /// <summary>All artists (single partition; a few thousand rows at personal scale).</summary>
+    Task<IReadOnlyList<Artist>> GetAllAsync(CancellationToken ct);
 }
 
 public interface IPlayStore
@@ -50,6 +56,9 @@ public interface IPlayStore
     Task<bool> TryInsertAsync(Play play, string naturalKey, CancellationToken ct);
 
     Task<IReadOnlyList<ArtistRanking>> TopArtistsAsync(int year, bool byMinutes, int limit, CancellationToken ct);
+
+    /// <summary>All plays in one UTC-year partition (tens of thousands of rows; in-memory is fine at personal scale).</summary>
+    Task<IReadOnlyList<Play>> GetYearAsync(int year, CancellationToken ct);
 }
 
 public interface ISyncStateStore

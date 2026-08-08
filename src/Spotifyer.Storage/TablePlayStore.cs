@@ -64,5 +64,25 @@ public sealed class TablePlayStore(TableServiceClient service) : IPlayStore
             .ToList();
     }
 
+    public async Task<IReadOnlyList<Play>> GetYearAsync(int year, CancellationToken ct)
+    {
+        var plays = new List<Play>();
+        await foreach (var e in _table.QueryAsync<PlayEntity>($"PartitionKey eq '{year}'", cancellationToken: ct))
+            plays.Add(ToPlay(e));
+        return plays;
+    }
+
+    private static Play ToPlay(PlayEntity e) => new()
+    {
+        PlayedAtUtc = e.PlayedAtUtc,
+        SpotifyArtistId = e.SpotifyArtistId,
+        ArtistName = e.ArtistName,
+        TrackName = e.TrackName,
+        TrackUri = e.TrackUri,
+        AlbumName = e.AlbumName,
+        MsPlayed = e.MsPlayed,
+        Source = e.Source == "api" ? PlaySource.Api : PlaySource.Gdpr,
+    };
+
     private static string YearOf(string playedAtUtc) => playedAtUtc.Length >= 4 ? playedAtUtc[..4] : "0000";
 }

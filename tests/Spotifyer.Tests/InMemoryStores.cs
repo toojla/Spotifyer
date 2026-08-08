@@ -40,6 +40,16 @@ public sealed class InMemoryArtistStore : IArtistStore
     }
 
     public Task<long> CountAsync(CancellationToken ct) => Task.FromResult((long)_byNameKey.Count);
+
+    public Task<Artist?> GetByNameKeyAsync(string nameKey, CancellationToken ct) =>
+        Task.FromResult(_byNameKey.TryGetValue(nameKey, out var row)
+            ? new Artist { SpotifyId = row.SpotifyId, Name = row.Name, NameKey = nameKey, FirstSeenUtc = row.FirstSeenUtc }
+            : null);
+
+    public Task<IReadOnlyList<Artist>> GetAllAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Artist>>(_byNameKey
+            .Select(kv => new Artist { SpotifyId = kv.Value.SpotifyId, Name = kv.Value.Name, NameKey = kv.Key, FirstSeenUtc = kv.Value.FirstSeenUtc })
+            .ToList());
 }
 
 /// <summary>In-memory IPlayStore: dedup by natural key, aggregate by UTC year.</summary>
@@ -68,6 +78,11 @@ public sealed class InMemoryPlayStore : IPlayStore
             .Take(limit);
         return Task.FromResult<IReadOnlyList<ArtistRanking>>(ranked.ToList());
     }
+
+    public Task<IReadOnlyList<Play>> GetYearAsync(int year, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Play>>(_byNaturalKey.Values
+            .Where(p => int.Parse(p.PlayedAtUtc[..4], CultureInfo.InvariantCulture) == year)
+            .ToList());
 }
 
 public sealed class InMemorySyncStateStore : ISyncStateStore

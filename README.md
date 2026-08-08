@@ -11,7 +11,7 @@ It is built as a small distributed app:
 Spotifyer.Cli  ──HTTP──>  Spotifyer.Functions  ──>  Azure Table Storage
 (thin client)            (timer sync + HTTP API)    (Azurite locally)
        │                          ▲
-       └ local PKCE login,        └ scheduled sync (Mon & Thu 06:00 UTC) + on-demand
+       └ local PKCE login,        └ scheduled sync (Mon, Thu & Sat 06:00 UTC) + on-demand
          local GDPR parsing
 ```
 
@@ -28,7 +28,7 @@ Spotifyer.Cli  ──HTTP──>  Spotifyer.Functions  ──>  Azure Table Stor
 
 | Source | How | Covers |
 |--------|-----|--------|
-| Spotify Web API (recently-played) | `SyncTimer` (twice weekly) + `POST /api/sync` | New plays going forward. The API only retains ~your last 50 plays, so this is forward-only — it can't backfill. |
+| Spotify Web API (recently-played) | `SyncTimer` (3x weekly) + `POST /api/sync` | New plays going forward. The API only retains ~your last 50 plays, so this is forward-only — it can't backfill. |
 | Spotify GDPR "Extended streaming history" export | `spotifyer import` → `POST /api/import` | Full historical listening (2024/2025). The only way to get past years. |
 
 Plays are deduped by a deterministic natural key (`sha1(played-at-second + track + artist)`), so repeated
@@ -91,12 +91,25 @@ The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved conf
 | `import <path> [--dry-run]` | Parse a GDPR export locally; POST play batches to `/api/import`. `--dry-run` only counts. |
 | `new-artists [--year] [--since-last-sync] [--limit]` | First-heard artists. |
 | `top [--year] [--by plays\|minutes] [--limit]` | Most-played artists for a year. |
+| `top-tracks [--year] [--by plays\|minutes] [--limit]` | Most-played tracks for a year. |
+| `wrapped [--year]` | Year-in-review: totals, top artist/track, plays by month, skip rate. |
+| `artist <name>` | Deep-dive one artist: first heard, plays per year, top tracks. |
+| `compare <yearA> <yearB> [--limit]` | Two years side by side: shared, discovered, dropped artists. |
+| `forgotten [--min-plays] [--limit]` | Artists you once played heavily but haven't touched in a year. |
+| `clock [--year]` | Plays by hour of day and day of week (UTC). |
+| `history [--limit]` | Most recent plays. |
+| `milestones` | Play-count milestones, data-span facts, artist anniversaries. |
+| `export [--output] [--year]` | Download all plays to a local JSON (or `--format csv`) file. |
 | `status` | Counts, coverage, last sync, auth state. |
 | `config` | Show the resolved API URL and API key (masked) and which sources they came from. |
 | `config set-url <url>` | Save a permanent API base URL (to `%APPDATA%\Spotifyer\config.json`). |
 | `config clear-url` | Remove the saved URL (revert to env var / default). |
 | `config set-key <key>` | Save the Function API key (plain text in the same config file; `$SPOTIFYER_API_KEY` still overrides). |
 | `config clear-key` | Remove the saved key (revert to env var / none). |
+
+Every query command also takes `--format table|json|csv` (default `table`) — `json` emits the raw API
+response for scripting/jq, `csv` is Excel-ready. See [`HANDBOOK.md`](HANDBOOK.md) for a task-oriented
+guide with example output for every command.
 
 ## Install the CLI globally
 
@@ -149,5 +162,5 @@ dotnet test
 - **Single writer.** Race-free counters rely on all writes flowing through the Function (the CLI never writes storage).
 - **Token storage.** The refresh token sits in a `tokens` table entity — fine for a personal POC; Azure Key Vault is
   the hardening path. The scheduled `SyncTimer` refreshes and writes the rotated token back.
-- **Recently-played retains ~50 plays**, so the twice-weekly cadence can miss plays if you listen to >50 tracks
+- **Recently-played retains ~50 plays**, so the thrice-weekly cadence can miss plays if you listen to >50 tracks
   between runs (inherent API limit; the GDPR import covers history).

@@ -48,11 +48,28 @@ public sealed class TableArtistStore(TableServiceClient service) : IArtistStore
 
         var rows = new List<Artist>();
         await foreach (var e in _table.QueryAsync<ArtistEntity>(filter, cancellationToken: ct))
-            rows.Add(new Artist { SpotifyId = e.SpotifyId, Name = e.Name, NameKey = e.RowKey, FirstSeenUtc = e.FirstSeenUtc });
+            rows.Add(ToArtist(e));
 
         rows.Sort((a, b) => string.Compare(a.FirstSeenUtc, b.FirstSeenUtc, StringComparison.Ordinal));
         return limit is int n ? rows.Take(n).ToList() : rows;
     }
+
+    public async Task<Artist?> GetByNameKeyAsync(string nameKey, CancellationToken ct)
+    {
+        var existing = await _table.GetEntityIfExistsAsync<ArtistEntity>(Partition, nameKey, cancellationToken: ct);
+        return existing.HasValue ? ToArtist(existing.Value!) : null;
+    }
+
+    public async Task<IReadOnlyList<Artist>> GetAllAsync(CancellationToken ct)
+    {
+        var rows = new List<Artist>();
+        await foreach (var e in _table.QueryAsync<ArtistEntity>($"PartitionKey eq '{Partition}'", cancellationToken: ct))
+            rows.Add(ToArtist(e));
+        return rows;
+    }
+
+    private static Artist ToArtist(ArtistEntity e) =>
+        new() { SpotifyId = e.SpotifyId, Name = e.Name, NameKey = e.RowKey, FirstSeenUtc = e.FirstSeenUtc };
 
     public async Task<long> CountAsync(CancellationToken ct)
     {

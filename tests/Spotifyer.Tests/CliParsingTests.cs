@@ -1,0 +1,43 @@
+using Spotifyer.Cli;
+
+namespace Spotifyer.Tests;
+
+/// <summary>
+/// Parses each command's canonical invocation against the real command tree — catches
+/// option-wiring regressions without any HTTP.
+/// </summary>
+public class CliParsingTests
+{
+    [Theory]
+    [InlineData("status")]
+    [InlineData("status --format json")]
+    [InlineData("new-artists --year 2024 --limit 5")]
+    [InlineData("top --year 2025 --by minutes --limit 5 --format csv")]
+    [InlineData("top-tracks --year 2024 --by plays --limit 3")]
+    [InlineData("wrapped --year 2015")]
+    [InlineData("artist \"Daft Punk\"")]
+    [InlineData("compare 2019 2024 --limit 5")]
+    [InlineData("forgotten --min-plays 10 --limit 5")]
+    [InlineData("clock --year 2024")]
+    [InlineData("history --limit 50")]
+    [InlineData("milestones")]
+    [InlineData("export --year 2024 --output out.json")]
+    [InlineData("export --format csv")]
+    [InlineData("import samples --dry-run")]
+    [InlineData("config set-key abc123")]
+    public void Command_ParsesWithoutErrors(string commandLine)
+    {
+        var result = CommandFactory.CreateRootCommand().Parse(commandLine);
+        Assert.Empty(result.Errors);
+    }
+
+    [Theory]
+    [InlineData("compare")]                 // missing both year arguments
+    [InlineData("artist")]                  // missing name
+    [InlineData("top --format yaml")]       // unknown format
+    public void Command_ReportsErrors_ForInvalidInvocations(string commandLine)
+    {
+        var result = CommandFactory.CreateRootCommand().Parse(commandLine);
+        Assert.NotEmpty(result.Errors);
+    }
+}
