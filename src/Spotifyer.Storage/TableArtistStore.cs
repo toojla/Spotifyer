@@ -105,6 +105,7 @@ public sealed class TableArtistStore(TableServiceClient service) : IArtistStore
         NameKey = e.RowKey,
         FirstSeenUtc = e.FirstSeenUtc,
         Genres = string.IsNullOrEmpty(e.Genres) ? [] : [.. e.Genres.Split('|')],
+        GenresUpdatedUtc = e.GenresUpdatedUtc,
     };
 
     public async Task<long> CountAsync(CancellationToken ct)

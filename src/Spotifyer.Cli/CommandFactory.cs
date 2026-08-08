@@ -114,6 +114,11 @@ public static class CommandFactory
                 Console.Error.WriteLine("Check which URL the CLI is using with 'spotifyer config'.");
                 return 1;
             }
+            catch (TaskCanceledException)
+            {
+                ConsoleOutput.Error("The request timed out. Long operations save progress server-side - re-running usually resumes where it left off.");
+                return 1;
+            }
         });
 
     private static Command BuildLoginCommand()
@@ -310,6 +315,9 @@ public static class CommandFactory
                     ["LastRunUtc", r.LastRunUtc ?? ""],
                     ["LoggedIn", r.LoggedIn.ToString()],
                     ["TokenExpired", r.TokenExpired.ToString()],
+                    ["GenreMatchedArtists", r.GenreMatchedArtists.ToString()],
+                    ["GenreCheckedArtists", r.GenreCheckedArtists.ToString()],
+                    ["GenrePendingArtists", r.GenrePendingArtists.ToString()],
                 ])],
                 customTable: r =>
                 {
@@ -317,6 +325,7 @@ public static class CommandFactory
                     Console.WriteLine($"Plays:          {r.PlayCount}  (api: {r.ApiPlayCount}, gdpr: {r.GdprPlayCount})");
                     Console.WriteLine($"Coverage:       {r.EarliestPlayUtc ?? "-"}  ->  {r.LatestPlayUtc ?? "-"}");
                     Console.WriteLine($"Last sync:      {r.LastRunUtc ?? "never"}");
+                    Console.WriteLine($"Genres:         {r.GenreMatchedArtists} artists matched  ({r.GenreCheckedArtists} checked, {r.GenrePendingArtists} pending{(r.GenrePendingArtists > 0 ? " - run 'spotifyer enrich'" : "")})");
                     Console.WriteLine($"Auth:           {(r.LoggedIn ? (r.TokenExpired ? "logged in (token expired - auto-refreshes)" : "logged in") : "not logged in (run 'spotifyer login')")}");
                     Console.WriteLine("\nNote: years are computed in UTC.");
                 });

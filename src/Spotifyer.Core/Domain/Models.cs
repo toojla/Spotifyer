@@ -28,8 +28,11 @@ public sealed class Artist
     public string NameKey { get; set; } = "";
     public string FirstSeenUtc { get; set; } = "";
 
-    /// <summary>Spotify genres (empty until enriched; stored pipe-joined in Tables).</summary>
+    /// <summary>Genres (empty until enriched; stored pipe-joined in Tables).</summary>
     public List<string> Genres { get; set; } = [];
+
+    /// <summary>Enrichment watermark; null = never checked against the genre source.</summary>
+    public string? GenresUpdatedUtc { get; set; }
 }
 
 /// <summary>A single listening event, normalized for cross-source dedup.</summary>

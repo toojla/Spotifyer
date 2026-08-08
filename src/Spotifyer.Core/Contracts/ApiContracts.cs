@@ -30,6 +30,15 @@ public sealed class StatusResponse
     public long? LastAfterMs { get; set; }
     public bool LoggedIn { get; set; }
     public bool TokenExpired { get; set; }
+
+    /// <summary>Artists whose genre lookup found at least one genre.</summary>
+    public long GenreMatchedArtists { get; set; }
+
+    /// <summary>Artists already checked against the genre source (matched or not).</summary>
+    public long GenreCheckedArtists { get; set; }
+
+    /// <summary>Artists not yet checked - what 'spotifyer enrich' still has to do.</summary>
+    public long GenrePendingArtists { get; set; }
 }
 
 public sealed class NewArtistDto
