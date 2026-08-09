@@ -70,8 +70,8 @@ install comes from the workflow.
 
 ## Notes
 
-- The repo is private, so downloading a release asset needs an authenticated `gh` (`gh auth login`).
-  There is no anonymous URL to hand someone.
+- The repo is public, so release assets download anonymously — `gh` is a convenience, not a
+  requirement, and the `browser_download_url` from the releases API can be handed to anyone.
 - Old `.nupkg` files accumulate in the local `nupkg/` folder; `--add-source` resolves the highest
   version, so leaving them is harmless. Delete them if the user wants a clean folder.
 - Release *retention* is capped in the workflow (`KEEP_RELEASES`, currently 4). Bumping that number is
