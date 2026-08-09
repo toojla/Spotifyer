@@ -1,0 +1,100 @@
+# Manual-only CLI release: build + test the solution, pack the `spotifyer`
+# global tool, and publish the .nupkg as a GitHub Release tagged v<Version>.
+#
+# The version comes from <Version> in src/Spotifyer.Cli/Spotifyer.Cli.csproj —
+# bump it and merge that change before running this, or the tag guard fails the
+# run. Only the newest KEEP_RELEASES releases survive; older ones are deleted
+# together with their tags at the end of every run.
+name: release-cli
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the tag + release and upload the asset
+
+concurrency:
+  group: release-cli
+  cancel-in-progress: false # never cancel a run that may have already tagged
+
+env:
+  KEEP_RELEASES: 4
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6 # SDK version comes from global.json
+
+      - run: dotnet restore
+
+      - run: dotnet build -c Release --no-restore
+
+      # The Azurite integration test self-skips (passes green) when no emulator
+      # is reachable, so plain `dotnet test` is safe on a bare runner.
+      - run: dotnet test -c Release --no-build
+
+      # Ask MSBuild rather than grepping the csproj, so the tag can never
+      # disagree with the version `dotnet pack` stamps on the package itself.
+      - name: Resolve version
+        id: version
+        run: |
+          version=$(dotnet msbuild src/Spotifyer.Cli/Spotifyer.Cli.csproj -getProperty:Version -v:quiet | tr -d '[:space:]')
+          if [ -z "$version" ]; then
+            echo "::error::Could not read <Version> from src/Spotifyer.Cli/Spotifyer.Cli.csproj"
+            exit 1
+          fi
+          echo "Releasing v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The shallow checkout has no tags, so ask the remote. A hit means the
+      # version was never bumped — releasing anyway would reuse a published tag.
+      - name: Guard against re-releasing an existing version
+        run: |
+          tag="v${{ steps.version.outputs.version }}"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            echo "::error::$tag already exists. Bump <Version> in src/Spotifyer.Cli/Spotifyer.Cli.csproj and merge that change before releasing."
+            exit 1
+          fi
+
+      - run: dotnet pack src/Spotifyer.Cli -c Release
+
+      # --generate-notes appends the commit/PR changelog since the previous
+      # release to the --notes body. Install steps deliberately live only in
+      # README.md, linked from here, so the two can't drift.
+      - name: Publish the release
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          pkg="src/Spotifyer.Cli/nupkg/Spotifyer.Cli.$version.nupkg"
+          if [ ! -f "$pkg" ]; then
+            echo "::error::Expected package $pkg was not produced by dotnet pack"
+            exit 1
+          fi
+          gh release create "v$version" "$pkg" \
+            --target "$GITHUB_SHA" \
+            --title "Spotifyer CLI v$version" \
+            --generate-notes \
+            --notes "Install or upgrade: see [Install the CLI](https://github.com/$GITHUB_REPOSITORY/blob/main/README.md#install-the-cli)."
+
+      # Runs after the release exists so the new one counts toward the quota.
+      # Ordered by creation time (oldest evicted first); the tag filter keeps
+      # any future non-CLI release out of scope.
+      - name: Prune old releases
+        run: |
+          stale=$(gh release list --limit 100 --json tagName,createdAt \
+            | jq -r --argjson keep "$KEEP_RELEASES" '
+                map(select(.tagName | test("^v[0-9]+[.][0-9]+[.][0-9]+$")))
+                | sort_by(.createdAt) | reverse | .[$keep:] | .[].tagName')
+          if [ -z "$stale" ]; then
+            echo "Nothing to prune — $KEEP_RELEASES or fewer releases exist."
+            exit 0
+          fi
+          echo "$stale" | while read -r old; do
+            [ -n "$old" ] || continue
+            echo "Deleting release $old and its tag"
+            gh release delete "$old" --yes --cleanup-tag
+          done
