@@ -114,18 +114,47 @@ Every query command also takes `--format table|json|csv` (default `table`) — `
 response for scripting/jq, `csv` is Excel-ready. See [`HANDBOOK.md`](HANDBOOK.md) for a task-oriented
 guide with example output for every command.
 
-## Install the CLI globally
+## Install the CLI
 
-The CLI is packaged as a .NET global tool (command name `spotifyer`):
+The CLI is packaged as a .NET global tool (command name `spotifyer`), and every
+[release](https://github.com/toojla/Spotifyer/releases) carries the built `.nupkg` as an asset — so
+installing needs no clone and no build. This repo is private, so the download goes through an
+authenticated [GitHub CLI](https://cli.github.com/) (`gh auth login` once):
 
 ```powershell
-dotnet pack src/Spotifyer.Cli -c Release          # -> src/Spotifyer.Cli/nupkg/Spotifyer.Cli.<version>.nupkg
-dotnet tool install --global --add-source src/Spotifyer.Cli/nupkg Spotifyer.Cli
+$dir = Join-Path $env:TEMP 'spotifyer-cli'
+New-Item -ItemType Directory -Force $dir | Out-Null
+gh release download --repo toojla/Spotifyer --pattern '*.nupkg' --dir $dir --clobber
+dotnet tool install --global --add-source $dir Spotifyer.Cli
 spotifyer config set-url http://localhost:7237    # point it at your Function (Aspire port or deployed URL)
 spotifyer status
 ```
 
-Bump `<Version>` in `Spotifyer.Cli.csproj`, re-`pack`, then `dotnet tool update --global --add-source src/Spotifyer.Cli/nupkg Spotifyer.Cli` to upgrade. Uninstall with `dotnet tool uninstall --global Spotifyer.Cli`.
+Given no tag argument, `gh release download` takes the newest release. To upgrade later, re-run that
+same download and swap `install` for `update`:
+
+```powershell
+dotnet tool update --global --add-source $dir Spotifyer.Cli
+```
+
+Uninstall with `dotnet tool uninstall --global Spotifyer.Cli`.
+
+### Build the package locally instead
+
+Useful for trying a change that hasn't been released yet:
+
+```powershell
+dotnet pack src/Spotifyer.Cli -c Release          # -> src/Spotifyer.Cli/nupkg/Spotifyer.Cli.<version>.nupkg
+dotnet tool install --global --add-source src/Spotifyer.Cli/nupkg Spotifyer.Cli
+```
+
+### Cut a release
+
+Bump `<Version>` in `src/Spotifyer.Cli/Spotifyer.Cli.csproj` and merge that, then run the release
+workflow from the Actions tab or with `gh workflow run release-cli.yml`. It builds, tests, packs, and
+publishes a release tagged `v<version>` with the `.nupkg` attached. Only the **four newest releases**
+are kept — older ones are deleted along with their tags at the end of each run. Running it twice on the
+same version fails deliberately, so a release always corresponds to a real version bump.
 
 ## Deploy to Azure
 

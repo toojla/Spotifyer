@@ -12,6 +12,9 @@ UTC** everywhere.
 
 ## Set up once
 
+Every example below assumes the `spotifyer` command is on your PATH — grab it from the latest GitHub
+Release as described in [Install the CLI](README.md#install-the-cli), then:
+
 ```powershell
 spotifyer config set-url https://<your-function>.azurewebsites.net
 spotifyer config set-key (az functionapp keys list -g rg-spotifyer-prod -n <your-function> --query "functionKeys.default" -o tsv)
