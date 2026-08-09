@@ -8,7 +8,7 @@ using Spotifyer.Core.Contracts;
 using Spotifyer.Core.Ingest;
 using Spotifyer.Core.Spotify;
 
-namespace Spotifyer.Functions;
+namespace Spotifyer.Functions.Functions;
 
 /// <summary>Scheduled (timer) + on-demand (HTTP) sync. Both run the shared SyncService.</summary>
 public sealed class SyncFunctions(

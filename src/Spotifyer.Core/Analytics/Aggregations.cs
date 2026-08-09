@@ -3,12 +3,6 @@ using Spotifyer.Core.Domain;
 
 namespace Spotifyer.Core.Analytics;
 
-/// <summary>A track grouped across plays (query-time identity, see <see cref="Aggregations.TrackKey"/>).</summary>
-public sealed record TrackAggregate(string Track, string Artist, long PlayCount, long TotalMs, long ApiPlayCount);
-
-/// <summary>An artist grouped across plays within some window.</summary>
-public sealed record ArtistAggregate(string NameKey, string Name, long PlayCount, long TotalMs, long ApiPlayCount, string FirstPlayedUtc, string LastPlayedUtc);
-
 /// <summary>
 /// Pure aggregation functions over in-memory play lists (no I/O). AnalyticsService loads
 /// year partitions and delegates the math here; unit tests hit these directly.
