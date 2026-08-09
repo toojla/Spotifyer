@@ -118,20 +118,27 @@ guide with example output for every command.
 
 The CLI is packaged as a .NET global tool (command name `spotifyer`), and every
 [release](https://github.com/toojla/Spotifyer/releases) carries the built `.nupkg` as an asset — so
-installing needs no clone and no build. This repo is private, so the download goes through an
-authenticated [GitHub CLI](https://cli.github.com/) (`gh auth login` once):
+installing needs no clone, no build, and no GitHub account:
 
 ```powershell
 $dir = Join-Path $env:TEMP 'spotifyer-cli'
 New-Item -ItemType Directory -Force $dir | Out-Null
-gh release download --repo toojla/Spotifyer --pattern '*.nupkg' --dir $dir --clobber
+$asset = (Invoke-RestMethod https://api.github.com/repos/toojla/Spotifyer/releases/latest).assets |
+         Where-Object name -like '*.nupkg'
+Invoke-WebRequest $asset.browser_download_url -OutFile (Join-Path $dir $asset.name)
 dotnet tool install --global --add-source $dir Spotifyer.Cli
 spotifyer config set-url http://localhost:7237    # point it at your Function (Aspire port or deployed URL)
 spotifyer status
 ```
 
-Given no tag argument, `gh release download` takes the newest release. To upgrade later, re-run that
-same download and swap `install` for `update`:
+With the [GitHub CLI](https://cli.github.com/) installed, the download is a one-liner instead — no tag
+argument means the newest release:
+
+```powershell
+gh release download --repo toojla/Spotifyer --pattern '*.nupkg' --dir $dir --clobber
+```
+
+To upgrade later, re-run whichever download you used and swap `install` for `update`:
 
 ```powershell
 dotnet tool update --global --add-source $dir Spotifyer.Cli
