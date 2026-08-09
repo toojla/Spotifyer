@@ -19,12 +19,14 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <!-- Packaged as a .NET global tool: `dotnet pack -c Release` -> install with the command below. -->
+  <!-- Packaged as a .NET global tool. This <Version> drives both the package
+       version and the release tag the release-cli workflow publishes (v<Version>);
+       bumping it here is the only change a release needs. See README.md. -->
   <PropertyGroup>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>spotifyer</ToolCommandName>
     <PackageId>Spotifyer.Cli</PackageId>
-    <Version>1.6.0</Version>
+    <Version>1.6.1</Version>
     <Description>Thin CLI client for the Spotifyer Function API.</Description>
     <PackageOutputPath>$(MSBuildProjectDirectory)/nupkg</PackageOutputPath>
   </PropertyGroup>
