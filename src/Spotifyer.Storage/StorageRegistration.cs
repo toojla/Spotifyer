@@ -5,17 +5,6 @@ using Spotifyer.Core.Ingest;
 
 namespace Spotifyer.Storage;
 
-public static class TableNames
-{
-    public const string Plays = "plays";
-    public const string Artists = "artists";
-    public const string SyncState = "syncstate";
-    public const string Tokens = "tokens";
-    public const string Meta = "meta";
-
-    public static readonly string[] All = { Plays, Artists, SyncState, Tokens, Meta };
-}
-
 public static class StorageRegistration
 {
     /// <summary>Registers the Table-backed stores + the Core ingestor. Assumes a TableServiceClient is registered.</summary>

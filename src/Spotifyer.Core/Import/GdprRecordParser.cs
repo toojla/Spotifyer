@@ -6,16 +6,6 @@ using Spotifyer.Core.Domain;
 
 namespace Spotifyer.Core.Import;
 
-/// <summary>Running counts produced while parsing a GDPR export (filled by the parser).</summary>
-public sealed class GdprParseSummary
-{
-    public int FilesProcessed { get; set; }
-    public int RecordsRead { get; set; }
-    public int PodcastsSkipped { get; set; }
-    public int NoArtistSkipped { get; set; }
-    public int MalformedSkipped { get; set; }
-}
-
 /// <summary>
 /// Parses a Spotify "Extended streaming history" export (folder, .zip, or single .json) into a
 /// stream of <see cref="Play"/> objects. Pure parsing — no storage. The CLI reuses this to build

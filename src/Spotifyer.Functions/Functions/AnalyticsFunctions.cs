@@ -4,7 +4,7 @@ using Microsoft.Azure.Functions.Worker;
 using Spotifyer.Core.Analytics;
 using Spotifyer.Core.Domain;
 
-namespace Spotifyer.Functions;
+namespace Spotifyer.Functions.Functions;
 
 /// <summary>
 /// Read-only analytics endpoints. Thin: parse query params, call AnalyticsService, return JSON.

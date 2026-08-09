@@ -1,6 +1,7 @@
 using Azure.Data.Tables;
 using Spotifyer.Core.Abstractions;
 using Spotifyer.Core.Domain;
+using Spotifyer.Storage.Entities;
 
 namespace Spotifyer.Storage;
 

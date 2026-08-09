@@ -2,6 +2,7 @@ using Azure.Data.Tables;
 using SpotifyAPI.Web;
 using Spotifyer.Core.Abstractions;
 using System.Text.Json;
+using Spotifyer.Storage.Entities;
 
 namespace Spotifyer.Storage;
 

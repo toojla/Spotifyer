@@ -3,8 +3,6 @@ using Spotifyer.Core.Domain;
 
 namespace Spotifyer.Core.Enrichment;
 
-public sealed record EnrichmentSummary(int Candidates, int Updated, int WithGenres, int WithoutGenres);
-
 /// <summary>
 /// Backfills genres onto artists without an enrichment watermark (name-matched, so every
 /// artist qualifies - not just Spotify-id bearers). Runs inside the Function only

@@ -6,7 +6,7 @@ using Spotifyer.Core.Contracts;
 using Spotifyer.Core.Domain;
 using Spotifyer.Core.Ingest;
 
-namespace Spotifyer.Functions;
+namespace Spotifyer.Functions.Functions;
 
 /// <summary>Write endpoints: ingest a batch of plays (GDPR import) and store the login token.</summary>
 public sealed class IngestFunctions(PlayIngestor ingestor, ITokenStore tokens)

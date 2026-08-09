@@ -6,7 +6,7 @@ using Spotifyer.Core.Abstractions;
 using Spotifyer.Core.Contracts;
 using Spotifyer.Core.Enrichment;
 
-namespace Spotifyer.Functions;
+namespace Spotifyer.Functions.Functions;
 
 /// <summary>
 /// On-demand genre backfill from MusicBrainz (name-matched; needs no Spotify token).

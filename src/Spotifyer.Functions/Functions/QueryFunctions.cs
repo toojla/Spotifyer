@@ -5,7 +5,7 @@ using Spotifyer.Core.Abstractions;
 using Spotifyer.Core.Contracts;
 using Spotifyer.Core.Domain;
 
-namespace Spotifyer.Functions;
+namespace Spotifyer.Functions.Functions;
 
 /// <summary>Read-only HTTP endpoints the CLI queries: status, new-artists, top.</summary>
 public sealed class QueryFunctions(
