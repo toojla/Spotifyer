@@ -11,7 +11,7 @@ It is built as a small distributed app:
 Spotifyer.Cli  ──HTTP──>  Spotifyer.Functions  ──>  Azure Table Storage
 (thin client)            (timer sync + HTTP API)    (Azurite locally)
        │                          ▲
-       └ local PKCE login,        └ scheduled sync (Mon, Thu & Sat 06:00 UTC) + on-demand
+       └ local PKCE login,        └ scheduled sync (every 2 h, UTC) + on-demand
          local GDPR parsing
 ```
 
@@ -28,7 +28,7 @@ Spotifyer.Cli  ──HTTP──>  Spotifyer.Functions  ──>  Azure Table Stor
 
 | Source | How | Covers |
 |--------|-----|--------|
-| Spotify Web API (recently-played) | `SyncTimer` (3x weekly) + `POST /api/sync` | New plays going forward. The API only retains ~your last 50 plays, so this is forward-only — it can't backfill. |
+| Spotify Web API (recently-played) | `SyncTimer` (every 2 h) + `POST /api/sync` | New plays going forward. The API only retains ~your last 50 plays, so this is forward-only — it can't backfill. |
 | Spotify GDPR "Extended streaming history" export | `spotifyer import` → `POST /api/import` | Full historical listening (2024/2025). The only way to get past years. |
 
 Plays are deduped by a deterministic natural key (`sha1(played-at-second + track + artist)`), so repeated
@@ -201,5 +201,5 @@ dotnet test
 - **Single writer.** Race-free counters rely on all writes flowing through the Function (the CLI never writes storage).
 - **Token storage.** The refresh token sits in a `tokens` table entity — fine for a personal POC; Azure Key Vault is
   the hardening path. The scheduled `SyncTimer` refreshes and writes the rotated token back.
-- **Recently-played retains ~50 plays**, so the thrice-weekly cadence can miss plays if you listen to >50 tracks
-  between runs (inherent API limit; the GDPR import covers history).
+- **Recently-played retains ~50 plays**, so the sync runs every 2 hours; it would only miss plays if you listened to
+  >50 tracks within two hours (inherent API limit; the GDPR import covers history and any gaps).

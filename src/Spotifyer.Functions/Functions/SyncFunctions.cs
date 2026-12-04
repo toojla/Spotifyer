@@ -47,10 +47,11 @@ public sealed class SyncFunctions(
         }
     }
 
-    // Mon, Thu & Sat at 06:00 UTC (Sat splits the old Thu->Mon gap, the window most likely to
-    // overflow Spotify's ~50-play buffer). Six-field NCRONTAB: {sec} {min} {hour} {day} {month} {day-of-week}.
+    // Every 2 hours, on the even UTC hours. Sized to Spotify's ~50-play recently-played buffer: the
+    // busiest 2-hour window in the Jan-Jul 2026 GDPR data held 40 plays, while the old Mon/Thu/Sat
+    // schedule overflowed on ~80% of listening days. Six-field NCRONTAB: {sec} {min} {hour} {day} {month} {day-of-week}.
     [Function("SyncTimer")]
-    public async Task SyncTimer([TimerTrigger("0 0 6 * * 1,4,6")] TimerInfo timer, CancellationToken ct)
+    public async Task SyncTimer([TimerTrigger("0 0 */2 * * *")] TimerInfo timer, CancellationToken ct)
     {
         try
         {
