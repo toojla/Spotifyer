@@ -39,11 +39,20 @@ public sealed class TablePlayStore(TableServiceClient service) : IPlayStore
         }
     }
 
-    public async Task<IReadOnlyList<ArtistRanking>> TopArtistsAsync(int year, bool byMinutes, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<ArtistRanking>> TopArtistsAsync(int year, int? month, bool byMinutes, int limit, CancellationToken ct)
     {
+        var filter = $"PartitionKey eq '{year}'";
+        if (month is int m)
+        {
+            // Still one partition scan; the range only trims what comes back. Whole-second ISO
+            // strings sort chronologically, so the string comparison is a time comparison.
+            var (start, end) = TimeWindow.ForMonthUtc(year, m);
+            filter += $" and PlayedAtUtc ge '{start}' and PlayedAtUtc lt '{end}'";
+        }
+
         var groups = new Dictionary<string, (string Name, long Plays, long Ms, string FirstSeen, long Api)>();
 
-        await foreach (var e in _table.QueryAsync<PlayEntity>($"PartitionKey eq '{year}'", cancellationToken: ct))
+        await foreach (var e in _table.QueryAsync<PlayEntity>(filter, cancellationToken: ct))
         {
             var key = e.ArtistNameKey;
             if (!groups.TryGetValue(key, out var g))

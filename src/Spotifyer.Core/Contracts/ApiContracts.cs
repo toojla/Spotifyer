@@ -64,6 +64,10 @@ public sealed class RankingDto
 public sealed class TopResponse
 {
     public int Year { get; set; }
+
+    /// <summary>UTC calendar month (1-12) the ranking covers; null means the whole year.</summary>
+    public int? Month { get; set; }
+
     public string By { get; set; } = "plays";
     public bool MinutesApproxWarning { get; set; }
     public List<RankingDto> Artists { get; set; } = new();
@@ -89,6 +93,10 @@ public sealed class TrackRankingDto
 public sealed class TopTracksResponse
 {
     public int Year { get; set; }
+
+    /// <summary>UTC calendar month (1-12) the ranking covers; null means the whole year.</summary>
+    public int? Month { get; set; }
+
     public string By { get; set; } = "plays";
     public bool MinutesApproxWarning { get; set; }
     public List<TrackRankingDto> Tracks { get; set; } = new();
@@ -255,6 +263,10 @@ public sealed class GenreRankingDto
 public sealed class TopGenresResponse
 {
     public int Year { get; set; }
+
+    /// <summary>UTC calendar month (1-12) the ranking covers; null means the whole year.</summary>
+    public int? Month { get; set; }
+
     public string By { get; set; } = "plays";
     public long TotalPlays { get; set; }
     public long CoveredPlays { get; set; }

@@ -89,17 +89,21 @@ public sealed class QueryFunctions(
         CancellationToken ct)
     {
         var year = TryInt(req.Query["year"]) ?? TimeWindow.CurrentYearUtc();
+        var month = TryInt(req.Query["month"]);
+        if (month is < 1 or > 12)
+            return new BadRequestObjectResult("month must be 1-12.");
         var by = ((string?)req.Query["by"] ?? "plays").ToLowerInvariant();
         if (by != "plays" && by != "minutes")
             return new BadRequestObjectResult("by must be 'plays' or 'minutes'.");
         var limit = TryInt(req.Query["limit"]) ?? 10;
 
         var byMinutes = by == "minutes";
-        var rankings = await plays.TopArtistsAsync(year, byMinutes, limit, ct);
+        var rankings = await plays.TopArtistsAsync(year, month, byMinutes, limit, ct);
 
         return new OkObjectResult(new TopResponse
         {
             Year = year,
+            Month = month,
             By = by,
             MinutesApproxWarning = byMinutes && rankings.Any(r => r.ApiPlayCount > 0),
             Artists = rankings.Select(r => new RankingDto

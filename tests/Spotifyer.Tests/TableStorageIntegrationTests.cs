@@ -109,13 +109,20 @@ public class TableStorageIntegrationTests
         var na2025 = await artists.FirstSeenBetweenAsync("2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z", null, default);
         Assert.Equal(2, na2025.Count);   // Khruangbin, Fred again.. (Tame Impala first seen 2024)
 
-        var top2024 = await plays.TopArtistsAsync(2024, byMinutes: false, 10, default);
+        var top2024 = await plays.TopArtistsAsync(2024, month: null, byMinutes: false, 10, default);
         Assert.Equal("Daft Punk", top2024[0].Name);
         Assert.Equal(2, top2024[0].PlayCount);
 
-        var top2025 = await plays.TopArtistsAsync(2025, byMinutes: false, 10, default);
+        var top2025 = await plays.TopArtistsAsync(2025, month: null, byMinutes: false, 10, default);
         Assert.Equal("Khruangbin", top2025[0].Name);
         Assert.Equal(3, top2025[0].PlayCount);
+
+        // Month filter: the PlayedAtUtc range is applied server-side within the year partition.
+        var march2025 = Assert.Single(await plays.TopArtistsAsync(2025, month: 3, byMinutes: false, 10, default));
+        Assert.Equal("Khruangbin", march2025.Name);
+        Assert.Equal(3, march2025.PlayCount);
+        Assert.Equal("Tame Impala", Assert.Single(await plays.TopArtistsAsync(2025, month: 1, byMinutes: false, 10, default)).Name);
+        Assert.Empty(await plays.TopArtistsAsync(2025, month: 2, byMinutes: false, 10, default));
 
         var all = await artists.FirstSeenBetweenAsync("0001-01-01T00:00:00Z", null, null, default);
         var tame = Assert.Single(all, a => a.Name == "Tame Impala");

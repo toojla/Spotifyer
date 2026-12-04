@@ -13,8 +13,11 @@ public class CliParsingTests
     [InlineData("status --format json")]
     [InlineData("new-artists --year 2024 --limit 5")]
     [InlineData("top --year 2025 --by minutes --limit 5 --format csv")]
+    [InlineData("top --year 2025 --month 3 --limit 100")]
     [InlineData("top-tracks --year 2024 --by plays --limit 3")]
+    [InlineData("top-tracks --month 12")]
     [InlineData("top-genres --year 2019 --by minutes --limit 5")]
+    [InlineData("top-genres --year 2019 --month 1")]
     [InlineData("enrich --max 100")]
     [InlineData("enrich --refresh")]
     [InlineData("wrapped --year 2015")]
@@ -39,6 +42,9 @@ public class CliParsingTests
     [InlineData("compare")]                 // missing both year arguments
     [InlineData("artist")]                  // missing name
     [InlineData("top --format yaml")]       // unknown format
+    [InlineData("top --month 13")]          // month out of range
+    [InlineData("top-tracks --month 0")]
+    [InlineData("top-genres --month march")] // not a number
     public void Command_ReportsErrors_ForInvalidInvocations(string commandLine)
     {
         var result = CommandFactory.CreateRootCommand().Parse(commandLine);

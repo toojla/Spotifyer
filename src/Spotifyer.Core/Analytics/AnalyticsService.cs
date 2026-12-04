@@ -15,13 +15,15 @@ public sealed class AnalyticsService(IPlayStore plays, IArtistStore artists, ISt
     private static readonly long[] MilestoneLadder =
         [1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 150_000, 200_000, 250_000, 500_000, 1_000_000];
 
-    public async Task<TopTracksResponse> TopTracksAsync(int year, bool byMinutes, int limit, CancellationToken ct)
+    /// <param name="month">UTC calendar month (1-12) within <paramref name="year"/>; null ranks the whole year.</param>
+    public async Task<TopTracksResponse> TopTracksAsync(int year, int? month, bool byMinutes, int limit, CancellationToken ct)
     {
-        var yearPlays = await plays.GetYearAsync(year, ct);
-        var tracks = Aggregations.TopTracks(yearPlays, byMinutes, limit);
+        var periodPlays = Aggregations.InMonth(await plays.GetYearAsync(year, ct), month);
+        var tracks = Aggregations.TopTracks(periodPlays, byMinutes, limit);
         return new TopTracksResponse
         {
             Year = year,
+            Month = month,
             By = byMinutes ? "minutes" : "plays",
             MinutesApproxWarning = byMinutes && tracks.Any(t => t.ApiPlayCount > 0),
             Tracks = tracks.Select(ToDto).ToList(),
@@ -260,15 +262,16 @@ public sealed class AnalyticsService(IPlayStore plays, IArtistStore artists, ISt
         };
     }
 
-    public async Task<TopGenresResponse> TopGenresAsync(int year, bool byMinutes, int limit, CancellationToken ct)
+    /// <param name="month">UTC calendar month (1-12) within <paramref name="year"/>; null ranks the whole year.</param>
+    public async Task<TopGenresResponse> TopGenresAsync(int year, int? month, bool byMinutes, int limit, CancellationToken ct)
     {
-        var yearPlays = await plays.GetYearAsync(year, ct);
+        var periodPlays = Aggregations.InMonth(await plays.GetYearAsync(year, ct), month);
         var artistsByKey = (await artists.GetAllAsync(ct)).ToDictionary(a => a.NameKey);
 
         long coveredPlays = 0;
         var byGenre = new Dictionary<string, (long Plays, long Ms, HashSet<string> Artists)>();
 
-        foreach (var artistAgg in Aggregations.ByArtist(yearPlays))
+        foreach (var artistAgg in Aggregations.ByArtist(periodPlays))
         {
             if (!artistsByKey.TryGetValue(artistAgg.NameKey, out var artist) || artist.Genres.Count == 0)
                 continue;
@@ -289,11 +292,12 @@ public sealed class AnalyticsService(IPlayStore plays, IArtistStore artists, ISt
         return new TopGenresResponse
         {
             Year = year,
+            Month = month,
             By = byMinutes ? "minutes" : "plays",
-            TotalPlays = yearPlays.Count,
+            TotalPlays = periodPlays.Count,
             CoveredPlays = coveredPlays,
-            CoveragePercent = yearPlays.Count == 0 ? 0 : Math.Round(100.0 * coveredPlays / yearPlays.Count, 1),
-            MinutesApproxWarning = byMinutes && yearPlays.Any(p => p.Source == PlaySource.Api),
+            CoveragePercent = periodPlays.Count == 0 ? 0 : Math.Round(100.0 * coveredPlays / periodPlays.Count, 1),
+            MinutesApproxWarning = byMinutes && periodPlays.Any(p => p.Source == PlaySource.Api),
             Genres = byGenre
                 .Select(kv => new GenreRankingDto
                 {

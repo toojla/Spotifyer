@@ -115,7 +115,7 @@ public class EnrichmentTests
         await stores.Artists.ApplyGenresAsync(Keys.NameKey("B"), ["electronic"], "2026-01-01T00:00:00Z", default);
 
         var svc = new AnalyticsService(stores.Plays, stores.Artists, stores.Stats);
-        var resp = await svc.TopGenresAsync(2024, byMinutes: false, 10, default);
+        var resp = await svc.TopGenresAsync(2024, month: null, byMinutes: false, 10, default);
 
         Assert.Equal(4, resp.TotalPlays);
         Assert.Equal(3, resp.CoveredPlays);            // NoGenres' play is uncovered
@@ -127,5 +127,28 @@ public class EnrichmentTests
         var house = resp.Genres.Single(g => g.Genre == "house");
         Assert.Equal(2, house.PlayCount);              // full credit: A's plays count here too
         Assert.Equal("electronic", resp.Genres[0].Genre);
+    }
+
+    [Fact]
+    public async Task TopGenres_MonthFilter_ScopesRankingAndCoverageToThatMonth()
+    {
+        var stores = new InMemoryStores();
+        await stores.Ingestor().IngestBatchAsync(
+        [
+            new Play { PlayedAtUtc = "2024-05-01T10:00:00Z", SpotifyArtistId = null, ArtistName = "A", TrackName = "T1", TrackUri = "spotify:track:1", MsPlayed = 120000, Source = PlaySource.Gdpr },
+            new Play { PlayedAtUtc = "2024-05-02T10:00:00Z", SpotifyArtistId = null, ArtistName = "NoGenres", TrackName = "T2", TrackUri = "spotify:track:2", MsPlayed = 60000, Source = PlaySource.Gdpr },
+            new Play { PlayedAtUtc = "2024-06-01T10:00:00Z", SpotifyArtistId = null, ArtistName = "B", TrackName = "T3", TrackUri = "spotify:track:3", MsPlayed = 60000, Source = PlaySource.Gdpr },
+        ], default);
+        await stores.Artists.ApplyGenresAsync(Keys.NameKey("A"), ["jazz"], "2026-01-01T00:00:00Z", default);
+        await stores.Artists.ApplyGenresAsync(Keys.NameKey("B"), ["metal"], "2026-01-01T00:00:00Z", default);
+
+        var svc = new AnalyticsService(stores.Plays, stores.Artists, stores.Stats);
+        var may = await svc.TopGenresAsync(2024, month: 5, byMinutes: false, 10, default);
+
+        Assert.Equal(5, may.Month);
+        Assert.Equal("jazz", Assert.Single(may.Genres).Genre);   // June's metal play is out of scope
+        Assert.Equal(2, may.TotalPlays);                         // coverage is over May's plays only
+        Assert.Equal(1, may.CoveredPlays);
+        Assert.Equal(50.0, may.CoveragePercent);
     }
 }
