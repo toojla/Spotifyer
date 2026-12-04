@@ -31,4 +31,10 @@ public sealed class StoredToken
 {
     public required string ClientId { get; set; }
     public required PKCETokenResponse Token { get; set; }
+
+    /// <summary>
+    /// False once the refresh token is gone: the Function can no longer refresh headlessly, so the
+    /// token is as good as absent until the next 'spotifyer login'.
+    /// </summary>
+    public bool CanRefresh => !string.IsNullOrEmpty(Token.RefreshToken);
 }

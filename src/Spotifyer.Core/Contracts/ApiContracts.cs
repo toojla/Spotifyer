@@ -28,6 +28,8 @@ public sealed class StatusResponse
     public string? LastRunUtc { get; set; }
     public string? PrevRunUtc { get; set; }
     public long? LastAfterMs { get; set; }
+
+    /// <summary>True only when a stored token can still refresh headlessly; one stranded without a refresh token counts as logged out.</summary>
     public bool LoggedIn { get; set; }
     public bool TokenExpired { get; set; }
 
