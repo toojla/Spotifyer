@@ -82,6 +82,28 @@ public static class CommandFactory
     private static string Bar(long value, long max, int width = 30) =>
         max <= 0 ? "" : new string('#', (int)Math.Round((double)value / max * width));
 
+    // --month for the ranking commands. Validated here so a typo fails at parse time instead of
+    // round-tripping to the Function's 400. Reads the raw token on purpose: calling
+    // GetValueOrDefault inside a validator swallows the parser's own "not an int" error.
+    private static Option<int?> CreateMonthOption()
+    {
+        var option = new Option<int?>("--month") { Description = "Calendar month 1-12 (UTC) within --year. Omit for the whole year." };
+        option.Validators.Add(result =>
+        {
+            if (result.Tokens is [var token]
+                && int.TryParse(token.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var month)
+                && month is < 1 or > 12)
+                result.AddError("--month must be between 1 and 12.");
+        });
+        return option;
+    }
+
+    /// <summary>"2025", or "March 2025" for a month - the period label in ranking headings.</summary>
+    private static string Period(int year, int? month) =>
+        month is int m
+            ? $"{CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(m)} {year}"
+            : year.ToString(CultureInfo.InvariantCulture);
+
     // Effective API URL when --api-url is not passed explicitly: env var > saved config > default.
     private static string ResolveApiUrl() =>
         Environment.GetEnvironmentVariable("SPOTIFYER_API_URL")
@@ -271,10 +293,12 @@ public static class CommandFactory
     private static Command BuildTopCommand()
     {
         var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
+        var monthOption = CreateMonthOption();
         var byOption = new Option<string>("--by") { Description = "Rank by 'plays' or 'minutes'.", DefaultValueFactory = _ => "plays" };
         var limitOption = new Option<int>("--limit") { Description = "Number of artists to show.", DefaultValueFactory = _ => 10 };
-        var command = new Command("top", "Show your most-played artists for a year.");
+        var command = new Command("top", "Show your most-played artists for a year, or one month of it.");
         command.Options.Add(yearOption);
+        command.Options.Add(monthOption);
         command.Options.Add(byOption);
         command.Options.Add(limitOption);
         SetApiAction(command, async (pr, ct) =>
@@ -282,11 +306,12 @@ public static class CommandFactory
             var by = (pr.GetValue(byOption) ?? "plays").ToLowerInvariant();
             var query = new List<string> { $"by={by}", $"limit={pr.GetValue(limitOption)}" };
             if (pr.GetValue(yearOption) is int y) query.Add($"year={y}");
+            if (pr.GetValue(monthOption) is int m) query.Add($"month={m}");
 
             var resp = await Api(pr).GetAsync<TopResponse>($"api/top?{string.Join("&", query)}", ct);
             if (resp is null) { ConsoleOutput.Error("No response from the API."); return 1; }
             OutputRenderer.Render(GetFormat(pr), resp, r => [new TableView(
-                $"Top artists in {r.Year} (by {r.By})",
+                $"Top artists in {Period(r.Year, r.Month)} (by {r.By})",
                 ["#", "Artist", "Plays", "Minutes"],
                 r.Artists.Select((a, i) => new[] { (i + 1).ToString(), a.Name, a.PlayCount.ToString(), a.Minutes.ToString() }).ToList(),
                 WarnFootnote: r.MinutesApproxWarning ? MinutesApproxNote : null,
@@ -447,10 +472,12 @@ public static class CommandFactory
     private static Command BuildTopTracksCommand()
     {
         var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
+        var monthOption = CreateMonthOption();
         var byOption = new Option<string>("--by") { Description = "Rank by 'plays' or 'minutes'.", DefaultValueFactory = _ => "plays" };
         var limitOption = new Option<int>("--limit") { Description = "Number of tracks to show.", DefaultValueFactory = _ => 10 };
-        var command = new Command("top-tracks", "Show your most-played tracks for a year.");
+        var command = new Command("top-tracks", "Show your most-played tracks for a year, or one month of it.");
         command.Options.Add(yearOption);
+        command.Options.Add(monthOption);
         command.Options.Add(byOption);
         command.Options.Add(limitOption);
         SetApiAction(command, async (pr, ct) =>
@@ -458,11 +485,12 @@ public static class CommandFactory
             var by = (pr.GetValue(byOption) ?? "plays").ToLowerInvariant();
             var query = new List<string> { $"by={by}", $"limit={pr.GetValue(limitOption)}" };
             if (pr.GetValue(yearOption) is int y) query.Add($"year={y}");
+            if (pr.GetValue(monthOption) is int m) query.Add($"month={m}");
 
             var resp = await Api(pr).GetAsync<TopTracksResponse>($"api/top-tracks?{string.Join("&", query)}", ct);
             if (resp is null) { ConsoleOutput.Error("No response from the API."); return 1; }
             OutputRenderer.Render(GetFormat(pr), resp, r => [new TableView(
-                $"Top tracks in {r.Year} (by {r.By})",
+                $"Top tracks in {Period(r.Year, r.Month)} (by {r.By})",
                 ["#", "Track", "Artist", "Plays", "Minutes"],
                 r.Tracks.Select((t, i) => new[] { (i + 1).ToString(), t.Track, t.Artist, t.PlayCount.ToString(), t.Minutes.ToString() }).ToList(),
                 WarnFootnote: r.MinutesApproxWarning ? MinutesApproxNote : null,
@@ -475,10 +503,12 @@ public static class CommandFactory
     private static Command BuildTopGenresCommand()
     {
         var yearOption = new Option<int?>("--year") { Description = "Calendar year (UTC). Defaults to the current year." };
+        var monthOption = CreateMonthOption();
         var byOption = new Option<string>("--by") { Description = "Rank by 'plays' or 'minutes'.", DefaultValueFactory = _ => "plays" };
         var limitOption = new Option<int>("--limit") { Description = "Number of genres to show.", DefaultValueFactory = _ => 10 };
-        var command = new Command("top-genres", "Show your most-played genres for a year (run 'enrich' first).");
+        var command = new Command("top-genres", "Show your most-played genres for a year, or one month of it (run 'enrich' first).");
         command.Options.Add(yearOption);
+        command.Options.Add(monthOption);
         command.Options.Add(byOption);
         command.Options.Add(limitOption);
         SetApiAction(command, async (pr, ct) =>
@@ -486,14 +516,15 @@ public static class CommandFactory
             var by = (pr.GetValue(byOption) ?? "plays").ToLowerInvariant();
             var query = new List<string> { $"by={by}", $"limit={pr.GetValue(limitOption)}" };
             if (pr.GetValue(yearOption) is int y) query.Add($"year={y}");
+            if (pr.GetValue(monthOption) is int m) query.Add($"month={m}");
 
             var resp = await Api(pr).GetAsync<TopGenresResponse>($"api/top-genres?{string.Join("&", query)}", ct);
             if (resp is null) { ConsoleOutput.Error("No response from the API."); return 1; }
             OutputRenderer.Render(GetFormat(pr), resp, r => [new TableView(
-                $"Top genres in {r.Year} (by {r.By})",
+                $"Top genres in {Period(r.Year, r.Month)} (by {r.By})",
                 ["#", "Genre", "Plays", "Minutes", "Artists"],
                 r.Genres.Select((g, i) => new[] { (i + 1).ToString(), g.Genre, g.PlayCount.ToString(), g.Minutes.ToString(), g.ArtistCount.ToString() }).ToList(),
-                Footnote: $"\nCoverage: {r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}% of {r.Year}'s plays have genre data ({r.CoveredPlays}/{r.TotalPlays}). " +
+                Footnote: $"\nCoverage: {r.CoveragePercent.ToString(CultureInfo.InvariantCulture)}% of {Period(r.Year, r.Month)}'s plays have genre data ({r.CoveredPlays}/{r.TotalPlays}). " +
                           "Plays count toward every genre of the artist, so genres overlap. Run 'spotifyer enrich' to grow coverage (name-matched via MusicBrainz).",
                 WarnFootnote: r.MinutesApproxWarning ? MinutesApproxNote : null,
                 EmptyMessage: "  (no genre data yet - run 'spotifyer enrich' first)")]);

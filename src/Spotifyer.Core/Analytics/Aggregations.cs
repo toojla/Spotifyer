@@ -45,11 +45,18 @@ public static class Aggregations
                 g.Max(p => p.PlayedAtUtc)!))
             .ToList();
 
+    /// <summary>UTC calendar month (1-12) of a play, read straight off its ISO timestamp.</summary>
+    public static int MonthOf(Play p) => int.Parse(p.PlayedAtUtc.AsSpan(5, 2), CultureInfo.InvariantCulture);
+
+    /// <summary>The plays in one UTC calendar month (1-12); all of them when month is null.</summary>
+    public static IReadOnlyList<Play> InMonth(IReadOnlyList<Play> plays, int? month) =>
+        month is int m ? plays.Where(p => MonthOf(p) == m).ToList() : plays;
+
     public static long[] PlaysByMonth(IReadOnlyCollection<Play> plays)
     {
         var months = new long[12];
         foreach (var p in plays)
-            months[int.Parse(p.PlayedAtUtc.AsSpan(5, 2), CultureInfo.InvariantCulture) - 1]++;
+            months[MonthOf(p) - 1]++;
         return months;
     }
 

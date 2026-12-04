@@ -80,6 +80,21 @@ Top tracks in 2025 (by plays)
 Handy: `spotifyer top --year 2015 --by minutes --limit 25`. When ranking by minutes with API
 plays in the mix, a note reminds you minutes are approximate for those.
 
+Add `--month 1-12` to narrow any of `top`, `top-tracks` and `top-genres` to one calendar month
+of `--year` (the current year if omitted). To list *every* artist you played that month, raise
+the limit:
+
+```
+> spotifyer top --year 2025 --month 3 --limit 500
+Top artists in March 2025 (by plays)
+# | Artist      | Plays | Minutes
+--+-------------+-------+--------
+1 | Khruangbin  | 2     | 7
+```
+
+Months are UTC, like everything else here — a play just after midnight local time on the 1st
+can land in the previous month.
+
 ### `top-genres` — what did you actually listen to?
 
 Needs genre data — run `spotifyer enrich` first (see Data management).
@@ -300,6 +315,7 @@ Every query command takes `--format table|json|csv` (default `table`).
 > spotifyer top --year 2025 --limit 2 --format json
 {
   "year": 2025,
+  "month": null,
   "by": "plays",
   "minutesApproxWarning": false,
   "artists": [

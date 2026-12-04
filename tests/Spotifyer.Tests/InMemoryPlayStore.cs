@@ -1,5 +1,6 @@
 using System.Globalization;
 using Spotifyer.Core.Abstractions;
+using Spotifyer.Core.Analytics;
 using Spotifyer.Core.Domain;
 
 namespace Spotifyer.Tests;
@@ -12,10 +13,11 @@ public sealed class InMemoryPlayStore : IPlayStore
     public Task<bool> TryInsertAsync(Play play, string naturalKey, CancellationToken ct)
         => Task.FromResult(_byNaturalKey.TryAdd(naturalKey, play));
 
-    public Task<IReadOnlyList<ArtistRanking>> TopArtistsAsync(int year, bool byMinutes, int limit, CancellationToken ct)
+    public Task<IReadOnlyList<ArtistRanking>> TopArtistsAsync(int year, int? month, bool byMinutes, int limit, CancellationToken ct)
     {
         var ranked = _byNaturalKey.Values
             .Where(p => int.Parse(p.PlayedAtUtc[..4], CultureInfo.InvariantCulture) == year)
+            .Where(p => month is null || Aggregations.MonthOf(p) == month)
             .GroupBy(p => Keys.NameKey(p.ArtistName))
             .Select(g => new ArtistRanking
             {

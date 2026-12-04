@@ -48,7 +48,7 @@ public class AnalyticsTests
             Gdpr("Daft Punk", "Aerodynamic", null, "2024-03-02T10:00:00Z", 210000),
             Gdpr("Tame Impala", "Aerodynamic", null, "2024-03-03T10:00:00Z", 210000)); // same title, other artist
 
-        var resp = await svc.TopTracksAsync(2024, byMinutes: false, 10, default);
+        var resp = await svc.TopTracksAsync(2024, month: null, byMinutes: false, 10, default);
 
         Assert.Equal(3, resp.Tracks.Count);
         var omt = resp.Tracks.Single(t => t.Track == "One More Time");
@@ -67,12 +67,33 @@ public class AnalyticsTests
             Gdpr("A", "Short But Frequent", "spotify:track:s", "2024-01-02T10:00:00Z", 60000),
             Gdpr("B", "One Long Epic", "spotify:track:l", "2024-01-03T10:00:00Z", 1200000));
 
-        var byPlays = await svc.TopTracksAsync(2024, byMinutes: false, 10, default);
-        var byMinutes = await svc.TopTracksAsync(2024, byMinutes: true, 10, default);
+        var byPlays = await svc.TopTracksAsync(2024, month: null, byMinutes: false, 10, default);
+        var byMinutes = await svc.TopTracksAsync(2024, month: null, byMinutes: true, 10, default);
 
         Assert.Equal("Short But Frequent", byPlays.Tracks[0].Track);
         Assert.Equal("One Long Epic", byMinutes.Tracks[0].Track);
         Assert.False(byPlays.MinutesApproxWarning);   // all GDPR
+    }
+
+    [Fact]
+    public async Task TopTracks_MonthFilter_KeepsOnlyThatUtcMonth()
+    {
+        var svc = await SetupAsync(
+            Gdpr("A", "Feb Track", "spotify:track:feb", "2024-02-29T23:59:59Z", 100000),        // last second of Feb
+            Gdpr("B", "Mar Track", "spotify:track:mar", "2024-03-01T00:00:00Z", 100000),        // first second of Mar
+            Gdpr("B", "Mar Track", "spotify:track:mar", "2024-03-31T23:59:59Z", 100000),        // last second of Mar
+            Gdpr("C", "Apr Track", "spotify:track:apr", "2024-04-01T00:00:00Z", 100000),        // first second of Apr
+            Gdpr("D", "Other Year", "spotify:track:mar23", "2023-03-15T10:00:00Z", 100000));    // March, wrong year
+
+        var march = await svc.TopTracksAsync(2024, month: 3, byMinutes: false, 10, default);
+        var whole = await svc.TopTracksAsync(2024, month: null, byMinutes: false, 10, default);
+
+        var only = Assert.Single(march.Tracks);
+        Assert.Equal("Mar Track", only.Track);
+        Assert.Equal(2, only.PlayCount);
+        Assert.Equal(3, march.Month);
+        Assert.Equal(3, whole.Tracks.Count);
+        Assert.Null(whole.Month);
     }
 
     [Fact]

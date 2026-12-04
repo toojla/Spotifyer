@@ -90,9 +90,9 @@ The base URL is resolved as `--api-url` flag > `$SPOTIFYER_API_URL` > saved conf
 | `sync` | `POST /api/sync` — pull recently-played now. |
 | `import <path> [--dry-run]` | Parse a GDPR export locally; POST play batches to `/api/import`. `--dry-run` only counts. |
 | `new-artists [--year] [--since-last-sync] [--limit]` | First-heard artists. |
-| `top [--year] [--by plays\|minutes] [--limit]` | Most-played artists for a year. |
-| `top-tracks [--year] [--by plays\|minutes] [--limit]` | Most-played tracks for a year. |
-| `top-genres [--year] [--by plays\|minutes] [--limit]` | Most-played genres for a year (needs `enrich`). |
+| `top [--year] [--month] [--by plays\|minutes] [--limit]` | Most-played artists for a year, or one UTC month of it. |
+| `top-tracks [--year] [--month] [--by plays\|minutes] [--limit]` | Most-played tracks for a year or month. |
+| `top-genres [--year] [--month] [--by plays\|minutes] [--limit]` | Most-played genres for a year or month (needs `enrich`). |
 | `wrapped [--year]` | Year-in-review: totals, top artist/track, plays by month, skip rate. |
 | `artist <name>` | Deep-dive one artist: first heard, plays per year, top tracks. |
 | `compare <yearA> <yearB> [--limit]` | Two years side by side: shared, discovered, dropped artists. |

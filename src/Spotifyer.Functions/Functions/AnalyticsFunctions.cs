@@ -18,12 +18,15 @@ public sealed class AnalyticsFunctions(AnalyticsService analytics)
         CancellationToken ct)
     {
         var year = TryInt(req.Query["year"]) ?? TimeWindow.CurrentYearUtc();
+        var month = TryInt(req.Query["month"]);
+        if (month is < 1 or > 12)
+            return new BadRequestObjectResult("month must be 1-12.");
         var by = ((string?)req.Query["by"] ?? "plays").ToLowerInvariant();
         if (by != "plays" && by != "minutes")
             return new BadRequestObjectResult("by must be 'plays' or 'minutes'.");
         var limit = TryInt(req.Query["limit"]) ?? 10;
 
-        return new OkObjectResult(await analytics.TopTracksAsync(year, by == "minutes", limit, ct));
+        return new OkObjectResult(await analytics.TopTracksAsync(year, month, by == "minutes", limit, ct));
     }
 
     [Function("Wrapped")]
@@ -90,12 +93,15 @@ public sealed class AnalyticsFunctions(AnalyticsService analytics)
         CancellationToken ct)
     {
         var year = TryInt(req.Query["year"]) ?? TimeWindow.CurrentYearUtc();
+        var month = TryInt(req.Query["month"]);
+        if (month is < 1 or > 12)
+            return new BadRequestObjectResult("month must be 1-12.");
         var by = ((string?)req.Query["by"] ?? "plays").ToLowerInvariant();
         if (by != "plays" && by != "minutes")
             return new BadRequestObjectResult("by must be 'plays' or 'minutes'.");
         var limit = TryInt(req.Query["limit"]) ?? 10;
 
-        return new OkObjectResult(await analytics.TopGenresAsync(year, by == "minutes", limit, ct));
+        return new OkObjectResult(await analytics.TopGenresAsync(year, month, by == "minutes", limit, ct));
     }
 
     [Function("History")]
