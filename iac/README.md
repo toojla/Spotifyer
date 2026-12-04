@@ -109,9 +109,8 @@ spotifyer config set-key $key    # sent as x-functions-key; persisted in %APPDAT
 spotifyer login                  # PKCE stays local; forwards the token so the sync timer can run
 ```
 
-Do the `spotifyer login` promptly: the twice-weekly sync timer (Mon & Thu
-06:00 UTC) can't run without a token, and Spotify's recently-played API only
-retains ~50 plays.
+Do the `spotifyer login` promptly: the sync timer (every 2 hours, UTC) can't
+run without a token, and Spotify's recently-played API only retains ~50 plays.
 
 ## Querying telemetry
 
@@ -139,7 +138,7 @@ Live view: portal → `appi-spotifyer-prod` → Live metrics (hit `/api/status` 
 4. Tables exist: `az storage table list --account-name <acct> --auth-mode login -o table` → `plays, artists, syncstate, tokens, meta` (needs `deployerPrincipalId` set)
 5. Write path: `spotifyer import samples/Streaming_History_Audio_sample.json` then `spotifyer status` → non-zero counts
 6. Sync: `spotifyer login` then `spotifyer sync` → confirms token storage and outbound Spotify calls
-7. Timer: wait for the next Mon/Thu 06:00 UTC, or trigger immediately with the `_master` key: `POST https://<app>.azurewebsites.net/admin/functions/SyncTimer` with body `{"input":""}`
+7. Timer: wait for the next even UTC hour, or trigger immediately with the `_master` key: `POST https://<app>.azurewebsites.net/admin/functions/SyncTimer` with body `{"input":""}`
 
 ## Known wrinkles
 

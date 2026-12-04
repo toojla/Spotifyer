@@ -46,8 +46,8 @@ up (matched or not), *pending* is what `spotifyer enrich` still has to work thro
 
 ### `sync` — pull recently-played right now
 
-The timer does this Mon/Thu/Sat 06:00 UTC anyway; run it manually after a listening binge
-(Spotify only retains your ~50 most recent plays).
+The timer does this every 2 hours anyway; run it manually if you want plays to show up
+straight away (Spotify only retains your ~50 most recent plays).
 
 ### `history` — the last things you played
 
