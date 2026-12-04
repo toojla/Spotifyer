@@ -40,7 +40,7 @@ public sealed class QueryFunctions(
             LastRunUtc = sync?.LastRunUtc,
             PrevRunUtc = sync?.PrevRunUtc,
             LastAfterMs = sync?.LastAfterMs,
-            LoggedIn = token is not null,
+            LoggedIn = token?.CanRefresh ?? false,
             TokenExpired = token?.Token.IsExpired ?? false,
             GenreMatchedArtists = allArtists.Count(a => a.Genres.Count > 0),
             GenreCheckedArtists = checkedArtists,
